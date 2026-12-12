@@ -1,5 +1,11 @@
 # Changelog — Reina XR
 
+## 0.3.4 — 2026-12-12
+
+- Desactivada temporalmente la retícula de mirada y su selección automática; controles láser izquierdo y derecho intactos.
+- Temporizador y autoguardado sin cambios. Sintaxis JavaScript comprobada; prueba XR y despliegue pendientes.
+- En 0.3.3 el operador observó cierre del panel, sin medición exacta del intervalo.
+
 ## 0.3.3 — 2026-12-12
 
 - Cierre automático del panel tras 120 segundos sin interacción.

@@ -1,26 +1,13 @@
-# Reina XR
+# Punto de entrada — Reina XR
 
-## Checkpoint — 2026-12-12
+**ATENCIÓN: esta no es la rama de desarrollo de Reina XR.**
 
-Baseline reportada: **0.3.2**.
+Si llegaste aquí desde una nueva sesión o instancia de un asistente, no modifiques el proyecto en `main`. La rama activa es [`reina-xr`](https://github.com/The-HXS/demokittens.github.io/tree/reina-xr).
 
-- Repositorio: https://github.com/The-HXS/demokittens.github.io (rama `main`).
-- Despliegue: https://demokittens-github-io.netlify.app/ (acceso restringido; conservar privacidad de producción y previews).
+Antes de continuar:
 
-## Arquitectura y pruebas
+1. Abre el [README de Reina XR](https://github.com/The-HXS/demokittens.github.io/blob/reina-xr/README.md).
+2. Consulta el [CHANGELOG](https://github.com/The-HXS/demokittens.github.io/blob/reina-xr/CHANGELOG.md).
+3. Verifica repositorio, rama y versión en código antes de editar.
 
-Dashboard inmersivo con cámara, cubo, panel de solicitud y teclado. Flujo: visor → formulario Netlify `reina-xr-requests` → notificación por correo → futura lectura mediante conector autorizado.
-
-Validado durante la sesión por el operador: HTTP 200, dos solicitudes visibles en Netlify y coincidencia de etiqueta y descripción. Notificación por correo configurada y asociación confirmada; entrega de una nueva solicitud por correo aún no validada.
-
-## Pendientes
-
-- Verificar en código si existe cierre automático del panel. Especificación acordada: 120 segundos de inactividad, reinicio del contador al interactuar, autoguardado del borrador, cierre exclusivo del panel y duración configurable en una iteración posterior. No se considera implementada hasta verificarla.
-- Resolver verificación de la cuenta de correo dedicada. SMS normal funciona; SMS de verificación no se entrega, incluso sin VPN. Causa exacta desconocida. Integración de correo pausada.
-- Autorizar el conector de Gmail, enviar una solicitud nueva y comprobar recepción y lectura. No se ha validado el circuito completo.
-
-## Reanudación
-
-Mantener el despliegue privado y la versión funcional. No modificar cámara, cubo ni posición del formulario sin necesidad. Continuar con verificación del temporizador y pruebas de interfaz mientras se resuelve el correo.
-
-Este checkpoint recoge resultados comunicados durante la sesión; no constituye una auditoría independiente del código ni del despliegue. No almacenar credenciales ni datos de solicitudes en este repositorio público.
+El checkpoint y los pendientes se mantienen en `reina-xr`, no aquí. No incluir credenciales ni datos privados en este repositorio público.

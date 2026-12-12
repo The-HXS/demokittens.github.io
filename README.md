@@ -2,7 +2,7 @@
 
 ## Checkpoint — 2026-12-12
 
-Baseline anterior verificada en código: **0.3.2**. Nueva versión **0.3.3** registrada en Git; despliegue y prueba XR pendientes.
+Baseline anterior verificada en código: **0.3.2**. Versión **0.3.4** registrada en Git; despliegue y prueba XR pendientes.
 
 - Repositorio: https://github.com/The-HXS/demokittens.github.io (rama activa `reina-xr`).
 - Despliegue: https://demokittens-github-io.netlify.app/ (acceso restringido; conservar privacidad de producción y previews).
@@ -27,4 +27,7 @@ Este checkpoint recoge resultados comunicados durante la sesión; no constituye 
 
 ## Protocolo de trabajo y continuidad
 
-Antes de editar, verificar repositorio, rama activa `reina-xr`, versión en código y estado de archivos. Leer este README y CHANGELOG.md al iniciar una nueva sesión. No usar `main` para cambios de Reina XR. Actualizar el checkpoint y el historial al cerrar una iteración, distinguiendo pruebas confirmadas de pendientes. La versión 0.3.2 fue verificada en código; 0.3.3 pendiente de validación en visor.
+Antes de editar, verificar repositorio, rama activa `reina-xr`, versión en código y estado de archivos. Leer este README y CHANGELOG.md al iniciar una nueva sesión. No usar `main` para cambios de Reina XR. Actualizar el checkpoint y el historial al cerrar una iteración, distinguiendo pruebas confirmadas de pendientes. La versión 0.3.2 fue verificada en código; 0.3.3 abrió y cerró el panel en visor según el operador; duración exacta y recuperación del borrador pendientes. 0.3.4 pendiente de validación. 
+
+### 0.3.4
+Retícula de mirada desactivada temporalmente; ambos controles láser conservados. Navegación por mirada y teletransporte diferidos. Verificar cierre a 120 segundos desde la última interacción y recuperación del borrador. La selección por mirada como causa de envíos repetidos sigue siendo una hipótesis.

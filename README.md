@@ -2,7 +2,7 @@
 
 ## Checkpoint — 2026-12-12
 
-Baseline reportada: **0.3.2**.
+Baseline anterior verificada en código: **0.3.2**. Nueva versión **0.3.3** registrada en Git; despliegue y prueba XR pendientes.
 
 - Repositorio: https://github.com/The-HXS/demokittens.github.io (rama activa `reina-xr`).
 - Despliegue: https://demokittens-github-io.netlify.app/ (acceso restringido; conservar privacidad de producción y previews).
@@ -15,7 +15,7 @@ Validado durante la sesión por el operador: HTTP 200, dos solicitudes visibles 
 
 ## Pendientes
 
-- Verificar en código si existe cierre automático del panel. Especificación acordada: 120 segundos de inactividad, reinicio del contador al interactuar, autoguardado del borrador, cierre exclusivo del panel y duración configurable en una iteración posterior. No se considera implementada hasta verificarla.
+- 0.3.3: cierre por 120 segundos de inactividad, reinicio al interactuar y autoguardado local al editar. Prueba en visor pendiente. Guardar conserva su comportamiento de cerrar el panel.
 - Resolver verificación de la cuenta de correo dedicada. SMS normal funciona; SMS de verificación no se entrega, incluso sin VPN. Causa exacta desconocida. Integración de correo pausada.
 - Autorizar el conector de Gmail, enviar una solicitud nueva y comprobar recepción y lectura. No se ha validado el circuito completo.
 
@@ -27,4 +27,4 @@ Este checkpoint recoge resultados comunicados durante la sesión; no constituye 
 
 ## Protocolo de trabajo y continuidad
 
-Antes de editar, verificar repositorio, rama activa `reina-xr`, versión en código y estado de archivos. Leer este README y CHANGELOG.md al iniciar una nueva sesión. No usar `main` para cambios de Reina XR. Actualizar el checkpoint y el historial al cerrar una iteración, distinguiendo pruebas confirmadas de pendientes. La versión 0.3.2 es reportada, no verificada en código todavía.
+Antes de editar, verificar repositorio, rama activa `reina-xr`, versión en código y estado de archivos. Leer este README y CHANGELOG.md al iniciar una nueva sesión. No usar `main` para cambios de Reina XR. Actualizar el checkpoint y el historial al cerrar una iteración, distinguiendo pruebas confirmadas de pendientes. La versión 0.3.2 fue verificada en código; 0.3.3 pendiente de validación en visor.

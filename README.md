@@ -43,3 +43,12 @@ Al iniciar una nueva sesión de trabajo, tras leer este README, consultar la hor
 ## Próximo paso
 
 Evaluar costo-beneficio y privacidad de un archivo persistente ULTIMA_PETICION_DE_REY.md, sin implementar hasta decidir arquitectura y permisos. No publicar solicitudes privadas en este repositorio público.
+
+## Checkpoint de cierre de sesión
+
+Timestamp verificado: `2026-12-12T06:07:21-06:00` (México central).
+
+- Baseline funcional 0.3.4: ausencia de retícula, cierre automático y recuperación del borrador confirmados por Rey en visor. Cronómetro ~1:54, iniciado con retraso; compatible con 120 s, no medición exacta.
+- Gmail: integración pausada por verificación SMS; recepción y lectura extremo a extremo pendientes.
+- Próxima sesión: leer README y CHANGELOG en `reina-xr`, verificar rama y versión, evaluar costo-beneficio de última petición persistente y alternativas privadas antes de implementar. No repetir pruebas ya confirmadas sin motivo.
+- Protocolo de timestamps y evaluación costo-beneficio vigentes. Cierre de sesión sin cambios adicionales de código ni permisos.

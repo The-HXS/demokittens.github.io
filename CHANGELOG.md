@@ -1,8 +1,15 @@
 # Changelog — Reina XR
 
+## 0.3.3 — 2026-12-12
+
+- Cierre automático del panel tras 120 segundos sin interacción.
+- Autoguardado local al editar y borrar; reinicio del contador al interactuar.
+- No cerrar por inactividad durante un envío ni si falla el guardado.
+- Sintaxis JavaScript comprobada; despliegue y pruebas en visor pendientes.
+
 ## 0.3.2 — checkpoint registrado el 2026-12-12
 
-Versión reportada durante la sesión; fecha de publicación y código pendientes de verificación.
+Versión verificada en código; fecha de publicación pendiente.
 
 - Diagnóstico HTTP del envío de solicitudes.
 - Prueba de HTTP 200 y dos solicitudes recibidas en Netlify; integridad de campos confirmada por el operador.
@@ -10,7 +17,7 @@ Versión reportada durante la sesión; fecha de publicación y código pendiente
 
 ## Pendiente (sin versión asignada)
 
-- Verificar e implementar si falta el cierre por 120 segundos de inactividad con autoguardado y reinicio del contador.
+- Validar en visor el cierre por inactividad y recuperación del borrador.
 - Resolver autenticación del correo y validar el circuito completo.
 - Mantener README y CHANGELOG actualizados en `reina-xr`.
 

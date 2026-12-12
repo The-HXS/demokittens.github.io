@@ -19,15 +19,30 @@ AFRAME.registerComponent('telemetry',{init(){this.last=0;this.samples=[];this.el
  document.getElementById('status').textContent=msg;
  this.samples=[];this.elapsed=0;
 }});
+AFRAME.registerComponent('xr-dashboard',{init(){
+ const root=this.el; let busy=false;
+ const status=()=>document.querySelector('#xr-version');
+ root.addEventListener('click',async e=>{
+ const action=e.target.closest('[data-action]')?.dataset.action;
+ if(action==='reload'){location.reload();return;}
+ if(action==='request'){const old=localStorage.getItem('xr-request')||'';const value=window.prompt('Etiqueta y funcion solicitada (borrador local)',old);if(value!==null){localStorage.setItem('xr-request',value);status().setAttribute('text','value','Borrador local guardado');}return;}
+ if(action!=='update'||busy)return;busy=true;
+ try{const res=await fetch('./world.json',{cache:'no-store'});if(!res.ok)throw Error('HTTP');const d=await res.json();if(typeof d.version!=='string'||d.version.length>40||!/^#[0-9a-f]{6}$/i.test(d.cubeColor))throw Error('Invalid state');document.querySelector('#xr-cube').setAttribute('color',d.cubeColor);status().setAttribute('text','value','Version '+d.version);}
+ catch(e){status().setAttribute('text','value','Error de actualizacion');}finally{busy=false;}
+ });
+}});
 </script><style>body{margin:0}#status{position:fixed;top:12px;left:12px;z-index:10;background:#222;color:white;padding:10px;font:14px monospace;pointer-events:none}</style></head>
 <body><div id="status">Iniciando Reina XR...</div>
 <a-scene background="color: #888888" fog="type: linear; color: #888888; near: 12; far: 65" renderer="antialias: true; colorManagement: true" vr-mode-ui="enabled: true">
 <a-plane rotation="-90 0 0" width="200" height="200" material="color: #555555; shader: flat"></a-plane>
 <a-entity baseline-grid></a-entity>
-<a-box position="0 0.5 -3" color="#00bfff" width="1" height="1" depth="1"></a-box>
+<a-box id="xr-cube" position="0 0.5 -3" color="#00bfff" width="1" height="1" depth="1"></a-box>
 <a-entity light="type: ambient; intensity: 0.65"></a-entity>
 <a-entity light="type: directional; intensity: 1" position="-3 6 4"></a-entity>
+<a-entity laser-controls="hand: left" raycaster="objects: .xr-click"></a-entity><a-entity laser-controls="hand: right" raycaster="objects: .xr-click"></a-entity>
+<a-entity xr-dashboard position="1.35 1.55 -2.4" rotation="0 -20 0"><a-plane width="1.25" height="1.15" color="#17242d"></a-plane><a-entity id="xr-version" position="0 0.44 0.02" text="value: Reina XR 0.1; align: center; width: 2; color: white"></a-entity><a-plane class="xr-click" data-action="update" position="0 0.16 0.01" width="1.1" height="0.23" color="#24556c" text="value: Actualizar en caliente; align: center; width: 2; color: white"></a-plane><a-plane class="xr-click" data-action="reload" position="0 -0.12 0.01" width="1.1" height="0.23" color="#24556c" text="value: Reiniciar entorno; align: center; width: 2; color: white"></a-plane><a-plane class="xr-click" data-action="request" position="0 -0.4 0.01" width="1.1" height="0.23" color="#24556c" text="value: Solicitud (borrador); align: center; width: 2; color: white"></a-plane></a-entity>
 <a-entity camera look-controls position="0 1.6 0">
+<a-entity cursor="fuse: true; fuseTimeout: 1600" raycaster="objects: .xr-click" position="0 0 -1" geometry="primitive: ring; radiusInner: 0.008; radiusOuter: 0.012" material="color: white; shader: flat"></a-entity>
 <a-entity position="0 0.48 -1.5" text="value: Iniciando...; align: center; width: 1.7; color: #ffffff" telemetry></a-entity>
 </a-entity>
 </a-scene></body></html>

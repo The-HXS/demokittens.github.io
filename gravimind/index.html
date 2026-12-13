@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="data:,">
-<title>Gravimind 0.2.1</title>
+<title>Gravimind 0.2.2</title>
 <meta name="description" content="Gravimind 0.2: entorno HDR con exposición, iris y enfoque que se adaptan a donde miras.">
 
 <style>
@@ -85,7 +85,7 @@
 <body>
 <main>
   <header>
-    <p class="clave">Gravimind 0.2.1</p>
+    <p class="clave">Gravimind 0.2.2</p>
     <h1>Un ojo para el entorno HDR: exposición, iris y enfoque</h1>
     <p class="bajada">Página de prueba. Ábrela en el navegador del visor, espera a que la revisión termine y entra a modo inmersivo.</p>
   </header>
@@ -100,7 +100,7 @@
       <canvas id="lienzo" role="img" aria-label="Vista previa de la escena"></canvas>
       <p id="aviso-lienzo">Cargando…</p>
     </div>
-    <p class="pista">Vista previa: arrastra para mirar alrededor; el foco sigue a donde miras. Toca para girar la tarjeta.</p>
+    <p class="pista">Vista previa: arrastra para mirar alrededor; el foco sigue a donde miras. Toca para girar la tarjeta que tengas al centro.</p>
   </section>
 
   <div class="columnas">
@@ -130,7 +130,10 @@
       </ol>
       <p class="sub">Con el visor puesto</p>
       <ol class="pasos" start="5">
-        <li>Entra en VR. La tarjeta de en medio aparece frente a ti y dice CARA A. Con el gatillo gira: la CARA B debe leerse al derecho y su flecha apuntar a tu derecha.</li>
+        <li>Entra en VR. La tarjeta de en medio aparece frente a ti y dice CARA A. Con el gatillo gira la tarjeta que estés mirando: la CARA B debe leerse al derecho y su flecha apuntar a tu derecha.</li>
+        <li>Empuja a un lado la palanca de cualquiera de los controles: la vista gira un tramo por empujón, hacia ese lado, y la orilla se oscurece un instante. Suéltala y empuja otra vez para seguir; con seis empujones das media vuelta.</li>
+        <li>Busca el plano negro: está alto, del lado contrario a lo más brillante. Al mirarlo la exposición se abre; al volver a lo brillante, se cierra.</li>
+        <li>El letrero dice cuántos cuadros por segundo salen, cuánto tardó el peor y cuántos se perdieron en el último segundo.</li>
         <li>Al voltear, todo se cierra y se abre junto: fondo, esferas y tarjetas. El reflejo de la esfera cromada brilla igual que el fondo.</li>
         <li>El aro magenta rodea la zona más brillante del entorno.</li>
         <li>El foco sigue a tu cabeza, no a tus ojos. Fíjate si el desenfoque estorba cuando miras de reojo.</li>
@@ -153,7 +156,7 @@
 
 <script type="module">
 // ════════════════════════════════════════════════════════════════════
-//  Gravimind 0.2.1
+//  Gravimind 0.2.2
 //
 //  Un solo archivo. Orden de lectura:
 //    1. Ajustes                 5. Escena y entorno HDR
@@ -196,11 +199,15 @@ const AJUSTES = {
   tfoco: 0.35,             // segundos que tarda el foco en llegar a lo que miras
   marca: 1,                // 1 = muestra el aro que señala la zona más brillante
   escala: 1,               // resolución dentro del visor (1 = normal; 1.2 a 1.5, más nítido y más pesado)
+  giro: 30,                // grados que gira la vista con cada empujón de la palanca, dentro del visor (0 = sin giro)
+  vineta: 0.35,            // segundos que la orilla de la vista queda oscurecida tras cada giro (0 = sin viñeta)
+  plano: 0.11,             // plano negro pintado en el entorno: fracción de todo el entorno que cubre (0 = sin plano)
+  planoel: 65,             // altura del centro del plano, en grados (90 = el cenit)
 };
 const LIMITES = {
   clave: [0.01, 1], comp: [-8, 8], fuerza: [0, 1], evmin: [-12, 0], evmax: [0, 12],
   tclaro: [0.02, 30], toscuro: [0.02, 30], campo: [5, 89], centro: [0, 8], blanco: [0.05, 1], escala: [0.5, 2],
-  apertura: [0, 80], iris: [0, 1], tfoco: [0.02, 5],
+  apertura: [0, 80], iris: [0, 1], tfoco: [0.02, 5], giro: [0, 90], vineta: [0, 3], plano: [0, 0.4], planoel: [0, 90],
 };
 
 const TARJETA = { ancho: 1.6, alto: 1.0 };  // metros
@@ -387,6 +394,41 @@ function entornoDeRespaldo(ancho, alto) {
   return datos;
 }
 
+// Pinta un «plano» oscuro en la imagen del entorno: un cuadrado visto desde el centro, que cubre
+// `fraccion` de toda la esfera y cuyo centro queda en la dirección `centro` (vector unitario).
+// Como va en la imagen, lo ven por igual el fondo, los reflejos, la luz y la medición de exposición.
+// `valor` es lo que se escribe en rojo, verde y azul, ya en el formato de `datos`.
+// Devuelve cuántos píxeles pintó.
+function pintarPlano(datos, ancho, alto, centro, fraccion, valor) {
+  const s = Math.sin(Math.PI * Math.min(Math.max(fraccion, 0), 0.45));
+  const lado = Math.sqrt(s / (1 - s));                       // media medida del cuadrado, visto a distancia 1
+  const [cx, cy, cz] = centro;
+  let ax = -cz, az = cx;                                     // un eje del cuadrado: horizontal
+  const largo = Math.hypot(ax, az);
+  if (largo < 1e-6) { ax = 1; az = 0; } else { ax /= largo; az /= largo; }
+  const bx = cy * az, by = cz * ax - cx * az, bz = -cy * ax; // el otro eje: centro × horizontal
+  const cosAz = new Float64Array(ancho), senAz = new Float64Array(ancho);
+  for (let x = 0; x < ancho; x++) {
+    const azimut = ((x + 0.5) / ancho - 0.5) * 2 * Math.PI;  // misma convención que crearRejilla
+    cosAz[x] = Math.cos(azimut); senAz[x] = Math.sin(azimut);
+  }
+  let pintados = 0;
+  for (let y = 0; y < alto; y++) {
+    const elevacion = (0.5 - (y + 0.5) / alto) * Math.PI;
+    const ce = Math.cos(elevacion), dy = Math.sin(elevacion);
+    for (let x = 0; x < ancho; x++) {
+      const dx = ce * cosAz[x], dz = ce * senAz[x];
+      const hacia = dx * cx + dy * cy + dz * cz;
+      if (hacia <= 0) continue;
+      if (Math.abs(dx * ax + dz * az) > lado * hacia || Math.abs(dx * bx + dy * by + dz * bz) > lado * hacia) continue;
+      const i = (y * ancho + x) * 4;
+      datos[i] = valor; datos[i + 1] = valor; datos[i + 2] = valor;
+      pintados++;
+    }
+  }
+  return pintados;
+}
+
 // ── Enfoque ──
 
 // Rayo (origen o, dirección unitaria d) contra un rectángulo: centro c, ejes unitarios u y v,
@@ -442,6 +484,37 @@ function dioptriasDeLaMirada(objetivos, origen, frente, anillosGrados = [3.5, 8]
   return t === Infinity ? 0 : 1 / t;
 }
 
+// Cuál de los objetivos tienes al centro de la mirada: su lugar en la lista, o −1 si ninguno.
+// Usa los mismos rayos que el enfoque: el del centro y, si no toca nada, los dos anillos.
+function objetivoDeLaMirada(objetivos, origen, frente, anillosGrados = [3.5, 8]) {
+  let mejor = -1, t = Infinity;
+  const probar = (d) => {
+    for (let i = 0; i < objetivos.length; i++) {
+      const ob = objetivos[i];
+      const ti = ob.radio ? rayoContraEsfera(origen, d, ob) : rayoContraRectangulo(origen, d, ob);
+      if (ti < t) { t = ti; mejor = i; }
+    }
+  };
+  probar(frente);
+  if (mejor < 0) {
+    let dx = -frente[2], dz = frente[0];                       // derecha = frente × arriba
+    const largo = Math.hypot(dx, dz);
+    if (largo < 1e-3) { dx = 1; dz = 0; } else { dx /= largo; dz /= largo; }
+    const ax = -dz * frente[1], ay = dz * frente[0] - dx * frente[2], az = dx * frente[1];  // arriba = derecha × frente
+    for (const grados of anillosGrados) {
+      const abre = Math.tan((grados * Math.PI) / 180);
+      for (let k = 0; k < 8; k++) {
+        const c = Math.cos((k * Math.PI) / 4) * abre, s = Math.sin((k * Math.PI) / 4) * abre;
+        const x = frente[0] + c * dx + s * ax, y = frente[1] + s * ay, z = frente[2] + c * dz + s * az;
+        const n = Math.hypot(x, y, z);
+        probar([x / n, y / n, z / n]);
+      }
+      if (mejor >= 0) break;
+    }
+  }
+  return mejor;
+}
+
 // Diámetro de la pupila, en metros. Sigue a la exposición: un paso de luz es raíz de 2 en diámetro.
 // Se mueve entre la mitad y el doble de la apertura media (dos pasos para cada lado).
 function pupila(aperturaMm, iris, deltaEv) {
@@ -478,6 +551,35 @@ function desenfoqueDeFondo(sigma) {
 
 function adaptarFoco(actual, meta, dt, tau) {
   return actual + (meta - actual) * (1 - Math.exp(-dt / Math.max(tau, 1e-3)));
+}
+
+// Palanca del control: de su lista de ejes, el horizontal. En los controles del Quest los ejes
+// 0 y 1 son de un panel táctil que no traen; la palanca va en el 2 y el 3.
+function ejeDePalanca(ejes) {
+  if (!ejes || ejes.length < 2) return 0;
+  const v = ejes.length >= 4 ? ejes[2] : ejes[0];
+  return Number.isFinite(v) ? v : 0;
+}
+
+// Convierte la palanca en saltos: uno por empujón, y hay que soltarla para que cuente el siguiente.
+// Devuelve +1 (a la derecha), −1 (a la izquierda) o 0.
+function pasoDePalanca(estado, x, umbral = 0.6, reposo = 0.3) {
+  const fuerza = Math.abs(x);
+  if (estado.armada && fuerza >= umbral) { estado.armada = false; return x > 0 ? 1 : -1; }
+  if (!estado.armada && fuerza <= reposo) estado.armada = true;
+  return 0;
+}
+
+// Girar la vista sin mover nada de la escena: se cambia el origen del espacio de referencia del
+// visor, al revés de como quieres girar tú. Devuelve dónde queda ese origen nuevo (posición y
+// orientación), medido en el espacio actual. Con grados > 0 giras a tu derecha. El eje pasa por
+// tu cabeza, así que te da la vuelta sin desplazarte.
+function origenParaGirar(cabeza, grados) {
+  const a = grados * Math.PI / 180, s = Math.sin(a), c = Math.cos(a);
+  return {
+    posicion: { x: cabeza.x - (c * cabeza.x + s * cabeza.z), y: 0, z: cabeza.z - (c * cabeza.z - s * cabeza.x), w: 1 },
+    orientacion: { x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) },
+  };
 }
 
 function conSigno(v) {
@@ -571,7 +673,7 @@ function reducirLienzo(origen, ancho, alto) {
 }
 
 const HUD = { W: 1024, H: 192 };
-function dibujarHud(g, { titulo, delta, meta, pie }) {
+function dibujarHud(g, { titulo, delta, meta, pie, telemetria = '' }) {
   const { W, H } = HUD;
   g.fillStyle = '#0b1020';
   g.fillRect(0, 0, W, H);
@@ -579,7 +681,12 @@ function dibujarHud(g, { titulo, delta, meta, pie }) {
   g.textAlign = 'left';
   g.fillStyle = '#e9edf7';
   g.font = `700 52px ${FUENTE}`;
-  g.fillText(titulo, 36, 76);
+  g.fillText(titulo, 36, 70);
+  if (telemetria) {                                         // renglón chico bajo el título
+    g.fillStyle = '#9aa6c4';
+    g.font = `500 27px ${FUENTE}`;
+    g.fillText(recortarPorPalabras(g, telemetria, 580), 36, 110);
+  }
 
   if (delta !== null) {                                     // medidor: izquierda cierra, derecha abre
     const x0 = 640, x1 = W - 44, yM = 58;
@@ -766,6 +873,22 @@ function texturaEquirrectangular(datosMedioFlotante, ancho, alto) {
   return t;
 }
 
+// El plano negro: una bandera grande y oscura pintada en el entorno, alta y del lado contrario a lo
+// más brillante, para que la exposición tenga a dónde abrirse. Queda seis pasos abajo de la
+// luminancia media. La exposición de referencia sigue siendo la del entorno sin el plano: así todo
+// lo demás se ve igual que antes de ponerlo.
+function ponerPlano(datos, ancho, alto, leer, escribir) {
+  if (!(AJUSTES.plano > 0)) return;
+  const media = rejilla.media, b = rejilla.brillante, el = (AJUSTES.planoel * Math.PI) / 180;
+  let hx = -rejilla.dx[b], hz = -rejilla.dz[b];              // en horizontal, del lado contrario a lo más brillante
+  const largo = Math.hypot(hx, hz);
+  if (largo < 1e-3) { hx = 0; hz = -1; } else { hx /= largo; hz /= largo; }
+  pintarPlano(datos, ancho, alto, [Math.cos(el) * hx, Math.sin(el), Math.cos(el) * hz], AJUSTES.plano, escribir(media / 64));
+  rejilla = crearRejilla(datos, ancho, alto, leer);          // la medición sí ve el plano
+  rejilla.media = media;
+  anotar(`Plano negro pintado en el entorno: cubre ${Math.round(AJUSTES.plano * 100)} % de todo, centrado a ${AJUSTES.planoel}° de altura, del lado contrario a lo más brillante. Se quita con ?plano=0.`);
+}
+
 async function cargarEntorno() {
   for (const url of candidatosHdr(AJUSTES.hdr)) {
     try {
@@ -773,7 +896,9 @@ async function cargarEntorno() {
       if (!respuesta.ok) throw new Error(`HTTP ${respuesta.status}`);
       const hdr = new RGBELoader().parse(await respuesta.arrayBuffer());
       if (!hdr?.data || hdr.data.length !== hdr.width * hdr.height * 4) throw new Error('el archivo no trae el formato esperado');
-      rejilla = crearRejilla(hdr.data, hdr.width, hdr.height, (v) => THREE.DataUtils.fromHalfFloat(v));
+      const leer = (v) => THREE.DataUtils.fromHalfFloat(v);
+      rejilla = crearRejilla(hdr.data, hdr.width, hdr.height, leer);
+      ponerPlano(hdr.data, hdr.width, hdr.height, leer, (v) => THREE.DataUtils.toHalfFloat(v));
       const nombre = url.split('/').pop().replace(/\.hdr$/i, '');
       const origen = /^https?:/i.test(url) ? ` · de ${new URL(url).host}` : ' · de este sitio';
       marcar('c-hdr', 'ok', `${nombre} · ${hdr.width} × ${hdr.height}${origen}`);
@@ -786,6 +911,7 @@ async function cargarEntorno() {
   const ancho = 512, alto = 256;
   const flotantes = entornoDeRespaldo(ancho, alto);
   rejilla = crearRejilla(flotantes, ancho, alto, (v) => v);
+  ponerPlano(flotantes, ancho, alto, (v) => v, (v) => v);
   const medios = new Uint16Array(flotantes.length);
   for (let i = 0; i < flotantes.length; i++) medios[i] = THREE.DataUtils.toHalfFloat(flotantes[i]);
   marcar('c-hdr', 'duda', 'no bajó ningún .hdr; estás viendo un entorno de respaldo generado');
@@ -952,7 +1078,51 @@ function crearObjetos() {
   );
   escena.add(marca);
 
+  // Las tres tarjetas se pueden voltear; cada una recuerda hacia dónde miraba.
+  for (const grupo of [tarjeta, cerca, lejos]) hacerVolteable(grupo);
+
+  crearVineta();
   colocarPorDefecto();
+}
+
+// Viñeta de comodidad: cuando la vista salta, la orilla se oscurece un instante y se vuelve a abrir.
+// Es un plano negro pegado a tu cabeza, con un hueco al centro. Va lejos y encima de todo, y solo se
+// dibuja mientras dura el efecto. Usa un material de los que ya trae three.js, sin sombreador propio.
+const VINETA = { libre: 20, negra: 40, cubre: 75, lejos: 10 };  // grados desde el centro de la vista; metros
+let vineta = null, vinetaDesde = -Infinity;
+
+function crearVineta() {
+  const lado = 512, lienzo = document.createElement('canvas');
+  lienzo.width = lienzo.height = lado;
+  const g = lienzo.getContext('2d');
+  const tangente = (grados) => Math.tan((grados * Math.PI) / 180);
+  const radio = (grados) => (lado / 2) * tangente(grados) / tangente(VINETA.cubre);
+  const degradado = g.createRadialGradient(lado / 2, lado / 2, radio(VINETA.libre), lado / 2, lado / 2, radio(VINETA.negra));
+  degradado.addColorStop(0, '#000000');            // este mapa se lee como opacidad: negro no tapa, blanco tapa
+  degradado.addColorStop(1, '#ffffff');
+  g.fillStyle = degradado;
+  g.fillRect(0, 0, lado, lado);
+  const medio = VINETA.lejos * tangente(VINETA.cubre);
+  vineta = new THREE.Mesh(
+    new THREE.PlaneGeometry(2 * medio, 2 * medio),
+    new THREE.MeshBasicMaterial({
+      color: 0x000000, alphaMap: new THREE.CanvasTexture(lienzo), transparent: true, opacity: 0,
+      depthTest: false, depthWrite: false, toneMapped: false,
+    }),
+  );
+  vineta.position.set(0, 0, -VINETA.lejos);
+  vineta.renderOrder = 999;
+  vineta.frustumCulled = false;
+  vineta.visible = false;
+  camara.add(vineta);
+  escena.add(camara);                              // lo que cuelga de la cámara solo se dibuja si la cámara está en la escena
+}
+
+function actualizarVineta(ahora) {
+  const t = AJUSTES.vineta > 0 ? (ahora - vinetaDesde) / (AJUSTES.vineta * 1000) : 1;
+  const fuerza = t >= 1 ? 0 : 1 - t * t * (3 - 2 * t);       // de golpe al saltar, y se abre suave
+  vineta.visible = fuerza > 0.004;
+  vineta.material.opacity = fuerza;
 }
 
 function colocarPorDefecto() {
@@ -968,21 +1138,56 @@ function colocar(cabeza, orientacion) {
 
 
 // ─── 6. Cuadro a cuadro ─────────────────────────────────────────────
-const giro = { desde: 0, hasta: 0, actual: 0, inicio: -Infinity, cuenta: 0 };
+// Cada tarjeta lleva su propio giro. Da media vuelta la que tienes al centro de la mirada, con el
+// gatillo o, en la vista previa, con un toque. Si no miras ninguna, gira la de en medio.
+const giro = { cuenta: 0 };
+const volteables = [];      // { grupo, base, desde, hasta, actual, inicio }
 const DURACION_GIRO = 700;  // milisegundos
+const ultimaMirada = { origen: [0, ALTURA_2D, 0], frente: [0, 0, -1] };
+
+function hacerVolteable(grupo) {
+  const v = { grupo, base: grupo.rotation.y, desde: 0, hasta: 0, actual: 0, inicio: -Infinity };
+  paneles.find((p) => p.grupo === grupo).objetivo.voltea = v;
+  volteables.push(v);
+}
 
 function girarTarjeta() {
-  giro.desde = giro.actual;
-  giro.hasta += Math.PI;
-  giro.inicio = performance.now();
+  leerObjetivos();
+  const v = objetivos[objetivoDeLaMirada(objetivos, ultimaMirada.origen, ultimaMirada.frente)]?.voltea ?? volteables[0];
+  v.desde = v.actual;
+  v.hasta += Math.PI;
+  v.inicio = performance.now();
   giro.cuenta++;
 }
 
 function actualizarGiro(ahora) {
-  const t = Math.min((ahora - giro.inicio) / DURACION_GIRO, 1);
-  const suave = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-  giro.actual = giro.desde + (giro.hasta - giro.desde) * suave;
-  tarjeta.rotation.y = giro.actual;
+  for (const v of volteables) {
+    const t = Math.min((ahora - v.inicio) / DURACION_GIRO, 1);
+    const suave = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    v.actual = v.desde + (v.hasta - v.desde) * suave;
+    v.grupo.rotation.y = v.base + v.actual;
+  }
+}
+
+// Telemetría: cuadros por segundo, el cuadro más largo y cuántos se perdieron, en ventanas de un
+// segundo. Un cuadro que tarda el doble de lo esperado cuenta como uno perdido; el triple, dos.
+const tele = { desde: performance.now(), n: 0, peor: 0, caidos: 0, tipico: 0, cps: 0, texto: '' };
+
+function medirCuadro(dtMs, ahora) {
+  tele.n++;
+  if (dtMs > tele.peor) tele.peor = dtMs;
+  const esperado = sesion?.tasa ? 1000 / sesion.tasa : tele.tipico;   // el visor dice su ritmo; si no, el de la ventana anterior
+  if (esperado > 0 && !(sesion && sesion.cuadros === 0)) {            // la pausa al entrar al visor no cuenta
+    const perdidos = Math.max(0, Math.round(dtMs / esperado) - 1);
+    tele.caidos += perdidos;
+    if (sesion) sesion.caidos += perdidos;
+  }
+  const lapso = ahora - tele.desde;
+  if (lapso < 1000) return;
+  tele.cps = (tele.n * 1000) / lapso;
+  tele.tipico = lapso / tele.n;
+  tele.texto = `${Math.round(tele.cps)} cuadros/s · peor ${Math.round(tele.peor)} ms · perdidos ${tele.caidos}`;
+  tele.desde = ahora; tele.n = 0; tele.peor = 0; tele.caidos = 0;
 }
 
 function exposicionFija() {
@@ -1051,14 +1256,41 @@ function pintarHud() {
     pie: focoActivo
       ? `Foco ${dioptrias < 0.02 ? 'al infinito' : `a ${(1 / dioptrias).toFixed(1)} m`} · iris ${Math.round(pupilaM * 1000)} mm · ${modo}`
       : `${entorno.nombre} · tono ${AJUSTES.tono} · ${modo}`,
+    telemetria: tele.texto,
   });
   texturaHud.needsUpdate = true;
+}
+
+// Dentro del visor, la palanca de cualquier control gira la vista por saltos, que marea menos que
+// un giro continuo. La escena no se toca: cambia el espacio de referencia, así que el fondo, las
+// tarjetas, la medición y el foco giran juntos. El salto se ve a partir del cuadro siguiente.
+function girarVista(frame, espacio, cabeza) {
+  if (!AJUSTES.giro || sesion.sinGiro) return;
+  let x = 0;
+  for (const fuente of frame.session?.inputSources ?? []) {
+    const ejes = fuente.gamepad?.axes;
+    if (ejes && ejes.length >= 2) sesion.palanca.vista = true;
+    const v = ejeDePalanca(ejes);
+    if (Math.abs(v) > Math.abs(x)) x = v;
+  }
+  const paso = pasoDePalanca(sesion.palanca, x);
+  if (!paso) return;
+  try {
+    const origen = origenParaGirar(cabeza, paso * AJUSTES.giro);
+    renderer.xr.setReferenceSpace(espacio.getOffsetReferenceSpace(new XRRigidTransform(origen.posicion, origen.orientacion)));
+    sesion.vueltas++;
+    vinetaDesde = performance.now();
+  } catch (err) {
+    sesion.sinGiro = true;                         // que no lo intente otra vez en cada cuadro
+    anotar(`El giro con la palanca no funcionó: ${err.name} · ${err.message}`, 'error');
+  }
 }
 
 let ultimoCuadro = performance.now(), ultimoHud = -Infinity;
 
 function cuadro(_tiempo, frame) {
   const ahora = performance.now();
+  medirCuadro(ahora - ultimoCuadro, ahora);
   const dt = Math.min((ahora - ultimoCuadro) / 1000, 0.1);
   ultimoCuadro = ahora;
 
@@ -1077,14 +1309,18 @@ function cuadro(_tiempo, frame) {
         saltarAdaptacion = true;
         saltarFoco = true;
       }
+      girarVista(frame, espacio, cabeza);
     }
   }
 
   const frente = frenteDe(orientacion);
+  ultimaMirada.origen = [cabeza.x, cabeza.y, cabeza.z];
+  ultimaMirada.frente = frente;
   actualizarGiro(ahora);
   actualizarExposicion(dt, frente);
   actualizarEnfoque(dt, cabeza, frente);
   actualizarMarca(cabeza);
+  actualizarVineta(ahora);
   if (ahora - ultimoHud > 250) { ultimoHud = ahora; pintarHud(); }
 
   renderer.render(escena, camara);
@@ -1175,7 +1411,7 @@ function ponerBotones() {
   $('estado-botones').textContent = !listo ? ''
     : !(soporte.vr || soporte.ar) ? 'Este navegador no puede entrar a modo inmersivo. Abre la página en el navegador del visor.'
     : incrustada ? 'Esta página está dentro de otra (una vista previa). Desde aquí el navegador puede negarse a entrar: ábrela con su propia dirección.'
-    : 'Para salir del modo inmersivo: botón Meta.';
+    : 'Dentro del visor: la palanca gira la vista y el gatillo voltea la tarjeta. Para salir: botón Meta.';
 }
 
 async function entrar(modo) {
@@ -1212,6 +1448,8 @@ async function iniciarSesion(modo, xr) {
       modo, passthrough, espacio, mezcla: xr.environmentBlendMode ?? 'sin dato',
       inicio: performance.now(), cuadros: 0, colocada: false, girosAlEntrar: giro.cuenta,
       evMin: Infinity, evMax: -Infinity,
+      vueltas: 0, sinGiro: false, palanca: { armada: true, vista: false },   // giro de la vista con la palanca
+      tasa: Number.isFinite(xr.frameRate) && xr.frameRate > 0 ? xr.frameRate : null, caidos: 0,  // telemetría
     };
     escena.background = passthrough ? null : entorno.textura;  // en passthrough el fondo es tu cuarto
     xr.addEventListener('select', girarTarjeta);               // gatillo
@@ -1258,10 +1496,16 @@ function alTerminar() {
   const segundos = (performance.now() - s.inicio) / 1000;
   const partes = [
     nombreModo(s.modo), `espacio ${s.espacio}`, `mezcla ${s.mezcla}`, `${Math.round(segundos)} s`,
-    `${s.cuadros} cuadros (${segundos > 0 ? Math.round(s.cuadros / segundos) : 0} por segundo)`,
+    `${s.cuadros} cuadros (${segundos > 0 ? Math.round(s.cuadros / segundos) : 0} por segundo${s.tasa ? `, de ${Math.round(s.tasa)} que da el visor` : ''})`,
+    `cuadros perdidos: ${s.caidos}`,
     s.colocada ? 'tarjeta colocada frente a ti' : 'el visor nunca dio su posición',
     `giros de tarjeta: ${giro.cuenta - s.girosAlEntrar}`,
+    !AJUSTES.giro ? 'giro de vista apagado'
+      : `giros de vista: ${s.vueltas}${s.vueltas || s.palanca.vista ? '' : ' (no se vio ninguna palanca)'}`,
   ];
+  // El giro deja puesto un espacio de referencia propio de esa sesión: que no pase a la siguiente.
+  if (s.vueltas) { try { renderer.xr.setReferenceSpace(null); } catch { /* three.js lo repone solo al abrir otra sesión */ } }
+  vinetaDesde = -Infinity;
   if (!s.passthrough && Number.isFinite(s.evMin)) partes.push(`exposición entre ${conSigno(s.evMin)} y ${conSigno(s.evMax)} pasos`);
   $('resumen').textContent = s.fallida
     ? `${nombreModo(s.modo)}: la sesión abrió pero no arrancó. El motivo está en el registro.`
@@ -1337,6 +1581,10 @@ async function arrancar() {
   } else if (!AJUSTES.foco) {
     marcar('c-foco', 'duda', 'apagado con ?foco=0');
   }
+  // Y uno con la viñeta puesta pero transparente: así su material queda listo y el primer giro no da tirón.
+  vineta.visible = true;
+  renderer.render(escena, camara);
+  vineta.visible = false;
   renderer.setAnimationLoop(cuadro);
   $('aviso-lienzo').hidden = true;
 
@@ -1355,6 +1603,7 @@ async function arrancar() {
     estado: () => ({
       ev, evRef, evMeta, lumVista, entorno: entorno.nombre, sesion: sesion && { ...sesion },
       foco: focoActivo, dioptrias, dioptriasMeta, pupilaMm: pupilaM * 1000, fondoBorroso: escena.backgroundBlurriness,
+      telemetria: { ...tele }, vineta: vineta.material.opacity, volteos: volteables.map((v) => v.hasta),
     }),
     sombreadores: { vertice: VERTICE_PANEL, fragmento: FRAGMENTO_PANEL },
   };

@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="data:,">
-<title>Gravimind 0.2.4</title>
-<meta name="description" content="Gravimind 0.2: entorno HDR con exposición, iris y enfoque que se adaptan a donde miras.">
+<title>Gravimind 0.3.0</title>
+<meta name="description" content="Gravimind: tablero de proyectos para el visor, con entorno HDR y exposición, iris y enfoque que se adaptan a donde miras.">
 
 <style>
   :root {
@@ -69,9 +69,19 @@
   .registro li.error { color: var(--falla); }
   .registro li.aviso { color: var(--duda); }
   .registro:empty::before { content: "Sin novedades."; display: block; padding: 10px 14px; }
+
+  .titulos { display: grid; gap: 10px; margin: 12px 0 16px; }
+  .titulos:empty { display: none; }
+  .titulos label { display: grid; grid-template-columns: 2.6em 1fr; align-items: center; column-gap: 12px; }
+  .titulos span { font-weight: 700; color: var(--acento); }
+  .titulos input {
+    font: inherit; min-width: 0; min-height: 56px; padding: 0 14px;
+    border-radius: 10px; border: 1px solid var(--borde); background: var(--panel); color: var(--texto);
+  }
+  .titulos input:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 </style>
 
-<!-- Única dependencia: three.js r170, desde el CDN jsDelivr. La versión va fija a propósito. -->
+<!-- The only dependency: three.js r170, from the jsDelivr CDN. The version is pinned on purpose. -->
 <script type="importmap">
 {
   "imports": {
@@ -85,7 +95,7 @@
 <body>
 <main>
   <header>
-    <p class="clave">Gravimind 0.2.4</p>
+    <p class="clave">Gravimind 0.3.0</p>
     <h1>Un ojo para el entorno HDR: exposición, iris y enfoque</h1>
     <p class="bajada">Página de prueba. Ábrela en el navegador del visor, espera a que la revisión termine y entra a modo inmersivo.</p>
   </header>
@@ -101,6 +111,16 @@
       <p id="aviso-lienzo">Cargando…</p>
     </div>
     <p class="pista">Vista previa: arrastra para mirar alrededor; el foco sigue a donde miras. Toca para girar la tarjeta que tengas al centro.</p>
+  </section>
+
+  <section>
+    <h2>Tablero</h2>
+    <p id="estado-tablero" class="bajada"></p>
+    <div id="titulos" class="titulos"></div>
+    <div class="botones">
+      <button id="b-muestra">Volver al tablero de muestra</button>
+    </div>
+    <p class="pista">Aquí puedes cambiar el título de cada panel con el teclado o el dictado del navegador. Dentro del visor: apunta al título y aprieta el gatillo.</p>
   </section>
 
   <div class="columnas">
@@ -131,8 +151,13 @@
       <p class="sub">Con el visor puesto</p>
       <ol class="pasos" start="5">
         <li>Entra en VR. La tarjeta de en medio aparece frente a ti y dice CARA A. Con el gatillo gira la tarjeta que estés mirando: la CARA B debe leerse al derecho y su flecha apuntar a tu derecha.</li>
-        <li>Empuja a un lado la palanca de cualquiera de los controles: la vista gira un tramo por empujón, hacia ese lado, y la orilla se oscurece un instante. Suéltala y empuja otra vez para seguir; con seis empujones das media vuelta.</li>
-        <li>Empújala hacia adelante o hacia atrás: avanzas o retrocedes medio metro por empujón, hacia donde mira tu cabeza. Acércate a la esfera cromada y mira qué refleja.</li>
+        <li>Palanca derecha: te mueve hacia adelante, hacia atrás y a los lados, según a dónde mire tu cabeza. Un toque da un salto de medio metro; sostenida, avanzas de corrido y vas agarrando velocidad.</li>
+        <li>Palanca izquierda: hacia arriba o hacia abajo, subes o bajas; a los lados, giras 30° por empujón, y sostenida sigue girando. Las dos palancas se pueden usar a la vez.</li>
+        <li>Apunta con el rayo de un control a una de las figuras de abajo y aprieta el agarre: la tomas y se mueve contigo hasta que sueltes. Con una figura tomada, el gatillo la borra; un panel pide el gatillo dos veces. B crea una figura nueva frente al control.</li>
+        <li>Voltea a tu izquierda: hay dos paneles de proyecto, con seis ranuras (A1 a A6) y ocho conectores cada uno. Apunta a un conector, aprieta el gatillo, jala el cable y suéltalo sobre un conector del otro panel. El agarre también mueve los paneles, que giran para verte, y Y crea uno nuevo.</li>
+        <li>Apunta al título de un panel y aprieta el gatillo: sale un teclado debajo. Escribe apuntando a cada tecla y termina con LISTO.</li>
+        <li>A o X trae todo otra vez frente a ti, a tu altura. Recentrar con el botón Meta sostenido debe hacer lo mismo.</li>
+        <li>Sal, cierra la página y vuelve a abrirla: el tablero debe seguir como lo dejaste.</li>
         <li>Busca el plano negro: está alto, del lado contrario a lo más brillante. Al mirarlo la exposición se abre; al volver a lo brillante, se cierra.</li>
         <li>El letrero dice cuántos cuadros por segundo salen, cuánto tardó el peor y cuántos se perdieron en el último segundo.</li>
         <li>Al voltear, todo se cierra y se abre junto: fondo, esferas y tarjetas. El reflejo de la esfera cromada brilla igual que el fondo.</li>
@@ -157,67 +182,85 @@
 
 <script type="module">
 // ════════════════════════════════════════════════════════════════════
-//  Gravimind 0.2.4
+//  Gravimind 0.3.0
 //
-//  Un solo archivo. Orden de lectura:
-//    1. Ajustes                 5. Escena y entorno HDR
-//    2. Avisos en pantalla      6. Cuadro a cuadro
-//    3. Cálculo puro            7. Sesión inmersiva
-//    4. Lienzos (tarjeta, HUD)  8. Arranque
+//  A single file. Reading order:
+//    1. Settings                5. Scene and HDR environment
+//    2. On-screen messages      6. Frame by frame
+//    3. Pure maths              7. Immersive session
+//    4. Canvases (card, HUD)    8. Start-up
 //
-//  La regla que evita que el fondo y la geometría se desfasen: la
-//  exposición vive en UN solo número (renderer.toneMappingExposure) y
-//  todo lo que pertenece al mundo pasa por la misma curva de tonos.
-//  Solo quedan fuera, a propósito, el letrero de medición y el aro.
+//  Comments are in English. The names in the code and the text people
+//  read on screen are in Spanish. The names that come up most:
+//    ancla = anchor, the frame the cards hang from   tarjeta = card
+//    palanca = thumbstick   gatillo = trigger   agarre = grip
+//    figura = shape   puerto = connector   enlace = cable
+//    tablero = board   teclado = keyboard   rayo = pointer ray
+//    rejilla = grid   piso = floor   sombreador = shader
 //
-//  El enfoque sigue la misma idea que la exposición: nada de posproceso.
-//  Cada tarjeta se desenfoca dentro de su propia textura y el fondo usa
-//  los niveles borrosos que three.js ya calculó. Un pase de pantalla
-//  completa apagaría el antialias y la foveación dentro del visor.
+//  The rule that keeps the background and the geometry in step: the
+//  exposure lives in ONE number (renderer.toneMappingExposure), and
+//  everything that belongs to the world goes through the same tone
+//  curve. Only tools are left out, on purpose: the meter sign, the ring
+//  and, since 0.3.0, the project panels, cables, keyboard and rays.
+//
+//  Focus follows the same idea as exposure: no post-processing. Each
+//  card is blurred inside its own texture, and the background uses the
+//  blurred levels three.js has already computed. A full-screen pass
+//  would switch off antialiasing and foveation inside the headset.
 // ════════════════════════════════════════════════════════════════════
 
 
-// ─── 1. Ajustes ─────────────────────────────────────────────────────
-// Cualquiera se puede cambiar sin tocar el código, desde la dirección:
+// ─── 1. Settings ────────────────────────────────────────────────────
+// Any of them can be changed without touching the code, from the address:
 //   …/index.html?tono=aces&fuerza=0.7&hdr=royal_esplanade_1k
 const AJUSTES = {
-  hdr: 'venice_sunset_1k', // entorno: nombre de un .hdr de los ejemplos de three.js, o ruta/URL a uno tuyo
-  tono: 'neutral',         // curva de tonos: neutral | aces | agx | reinhard | cineon | lineal
-  auto: 1,                 // 1 = exposición automática, 0 = fija
-  clave: 0.18,             // gris medio al que se lleva la luminancia medida
-  comp: 0,                 // compensación de exposición, en pasos (EV)
-  fuerza: 1,               // cuánto se adapta: 0 = nada, 1 = todo
-  evmin: -6,               // tope al cerrar, en pasos respecto a la exposición media del entorno
-  evmax: 4,                // tope al abrir
-  tclaro: 0.4,             // segundos para adaptarse al voltear hacia lo brillante (cierra)
-  toscuro: 1.6,            // segundos para adaptarse al voltear hacia lo oscuro (abre)
-  campo: 55,               // medio ángulo del cono de medición, en grados
-  centro: 1.5,             // peso del centro de la mirada (0 = parejo; más alto = más puntual)
-  blanco: 0.75,            // nivel del blanco de las tarjetas con la exposición media
-  foco: 1,                 // 1 = enfoque con desenfoque, 0 = todo nítido (como en la versión 0.1)
-  apertura: 25,            // diámetro de la pupila con la exposición media, en mm (25 es como un 50 mm a f/2)
-  iris: 1,                 // cuánto sigue la pupila a la exposición: 0 = fija, 1 = sigue a la luz
-  tfoco: 0.35,             // segundos que tarda el foco en llegar a lo que miras
-  marca: 1,                // 1 = muestra el aro que señala la zona más brillante
-  escala: 1,               // resolución dentro del visor (1 = normal; 1.2 a 1.5, más nítido y más pesado)
-  giro: 30,                // grados que gira la vista con cada empujón de la palanca, dentro del visor (0 = sin giro)
-  paso: 0.5,               // metros que avanzas o retrocedes con cada empujón de la palanca hacia adelante o hacia atrás (0 = sin saltos)
-  vineta: 0.35,            // segundos que la orilla de la vista queda oscurecida tras cada giro (0 = sin viñeta)
-  plano: 0.11,             // plano negro pintado en el entorno: fracción de todo el entorno que cubre (0 = sin plano)
-  planoel: 65,             // altura del centro del plano, en grados (90 = el cenit)
+  hdr: 'venice_sunset_1k', // environment: the name of an .hdr from the three.js examples, or a path/URL to one of yours
+  tono: 'neutral',         // tone curve: neutral | aces | agx | reinhard | cineon | lineal
+  auto: 1,                 // 1 = automatic exposure, 0 = fixed
+  clave: 0.18,             // middle grey that the measured luminance is brought to
+  comp: 0,                 // exposure compensation, in stops (EV)
+  fuerza: 1,               // how much it adapts: 0 = not at all, 1 = fully
+  evmin: -6,               // limit when closing, in stops from the environment's average exposure
+  evmax: 4,                // limit when opening
+  tclaro: 0.4,             // seconds to adapt when you turn towards the bright side (it closes)
+  toscuro: 1.6,            // seconds to adapt when you turn towards the dark side (it opens)
+  campo: 55,               // half angle of the metering cone, in degrees
+  centro: 1.5,             // weight of the centre of the view (0 = even; higher = more of a spot meter)
+  blanco: 0.75,            // white level of the cards at the average exposure
+  foco: 1,                 // 1 = focus with depth of field, 0 = everything sharp (as in version 0.1)
+  apertura: 25,            // pupil diameter at the average exposure, in mm (25 is like a 50 mm lens at f/2)
+  iris: 1,                 // how much the pupil follows the exposure: 0 = fixed, 1 = follows the light
+  tfoco: 0.35,             // seconds the focus takes to reach what you look at
+  marca: 1,                // 1 = shows the ring that marks the brightest area
+  escala: 1,               // resolution inside the headset (1 = normal; 1.2 to 1.5 is sharper and heavier)
+  giro: 30,                // snap turn: degrees per push of the stick, inside the headset (0 = no turning)
+  paso: 0.5,               // metres per hop when the stick is pushed (0 = no hops)
+  vel: 1.5,                // metres per second when moving continuously, with the stick held (0 = hops only)
+  velmax: 6,               // top speed, reached after holding the stick for a few seconds
+  piso: 1,                 // 1 = floor grid while you move
+  ayuda: 1,                // 1 = sign with the controls, above the middle card
+  figuras: 8,              // how many sample shapes there are when the page opens (0 to 8)
+  paneles: 2,              // how many sample project panels there are when the page opens, on your left (0 to 4)
+  acciones: 1,             // 1 = controller rays and actions (grab, create, delete, cables, titles); 0 = moving around only
+  guardar: 1,              // 1 = the board is kept in this browser and comes back when the page is opened again
+  seguro: 0,               // 1 = safe mode: turns off everything added in 0.3.0 except the stick layout (snap turn and hops)
+  vineta: 0.35,            // seconds the edge of the view stays darkened after each turn or hop (0 = no vignette)
+  plano: 0.11,             // black plane painted into the environment: fraction of the whole environment it covers (0 = no plane)
+  planoel: 65,             // height of the centre of the plane, in degrees (90 = the zenith)
 };
 const LIMITES = {
   clave: [0.01, 1], comp: [-8, 8], fuerza: [0, 1], evmin: [-12, 0], evmax: [0, 12],
   tclaro: [0.02, 30], toscuro: [0.02, 30], campo: [5, 89], centro: [0, 8], blanco: [0.05, 1], escala: [0.5, 2],
-  apertura: [0, 80], iris: [0, 1], tfoco: [0.02, 5], giro: [0, 90], paso: [0, 3], vineta: [0, 3], plano: [0, 0.4], planoel: [0, 90],
+  apertura: [0, 80], iris: [0, 1], tfoco: [0.02, 5], giro: [0, 90], paso: [0, 3], vel: [0, 10], velmax: [0, 30], figuras: [0, 8], paneles: [0, 4], vineta: [0, 3], plano: [0, 0.4], planoel: [0, 90],
 };
 
-const TARJETA = { ancho: 1.6, alto: 1.0 };  // metros
-const DISTANCIA = 2.0;                      // metros entre tú y la tarjeta
-const ALTURA_2D = 1.5;                      // altura de la cámara en la vista previa
+const TARJETA = { ancho: 1.6, alto: 1.0 };  // metres
+const DISTANCIA = 2.0;                      // metres between you and the card
+const ALTURA_2D = 1.5;                      // camera height in the preview
 const FOV_2D = 50;
 
-// De dónde se intenta bajar un .hdr de ejemplo (son de Poly Haven, licencia CC0).
+// Where a sample .hdr is fetched from (they come from Poly Haven, CC0 licence).
 const BASES_HDR = [
   'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/equirectangular/',
   'https://raw.githubusercontent.com/mrdoob/three.js/r170/examples/textures/equirectangular/',
@@ -225,14 +268,14 @@ const BASES_HDR = [
 ];
 
 
-// ─── 2. Avisos en pantalla ──────────────────────────────────────────
+// ─── 2. On-screen messages ──────────────────────────────────────────
 const $ = (id) => document.getElementById(id);
 
 function anotar(texto, tipo = 'info') {
   const li = document.createElement('li');
   li.className = tipo;
   li.textContent = `${new Date().toLocaleTimeString('es-MX', { hour12: false })} · ${texto}`;
-  $('registro').prepend(li);                       // lo más reciente queda arriba
+  $('registro').prepend(li);                       // the newest one stays on top
   (tipo === 'error' ? console.error : console.log)(`[gravimind] ${texto}`);
 }
 
@@ -247,7 +290,7 @@ function marcar(id, estado, detalle = '') {
 window.addEventListener('error', (e) => anotar(`Error: ${e.message}${e.lineno ? ` (línea ${e.lineno})` : ''}`, 'error'));
 window.addEventListener('unhandledrejection', (e) => anotar(`Error sin atrapar: ${e.reason?.message ?? e.reason}`, 'error'));
 
-// Ajustes que vengan en la dirección.
+// Settings that come in the address.
 {
   const cambiados = [];
   for (const [nombre, valor] of new URLSearchParams(location.search)) {
@@ -265,25 +308,33 @@ window.addEventListener('unhandledrejection', (e) => anotar(`Error sin atrapar: 
   if (cambiados.length) anotar(`Ajustes tomados de la dirección: ${cambiados.join(', ')}`);
 }
 
+// Safe mode, for when something new misbehaves in the headset: ?seguro=1 leaves only what 0.2.4 had,
+// plus the new stick layout.
+if (AJUSTES.seguro) {
+  Object.assign(AJUSTES, { acciones: 0, guardar: 0, figuras: 0, paneles: 0, ayuda: 0, vel: 0, piso: 0 });
+  anotar('Modo seguro: sin figuras, paneles, acciones de los controles ni avance de corrido. Quedan el giro y los saltos.', 'aviso');
+}
 
-// ─── 3. Cálculo puro ────────────────────────────────────────────────
-// Nada de aquí toca three.js ni la página: son cuentas, y se prueban aparte.
+
+// ─── 3. Pure maths ──────────────────────────────────────────────────
+// Nothing in here touches three.js or the page: it is arithmetic, and it is tested on its own.
+// The tests lift this block out by the two marks around it: keep them exactly as they are.
 // <puro>
 
-// Resume el entorno en una rejilla gruesa de luminancias, con la dirección de cada celda.
-// `datos` es RGBA, fila 0 = cenit; `leer` convierte cada dato a un número lineal.
+// Summarises the environment as a coarse grid of luminances, with the direction of each cell.
+// `datos` is RGBA, row 0 = the zenith; `leer` turns each value into a linear number.
 function crearRejilla(datos, ancho, alto, leer, columnas = 64, filas = 32) {
   const n = columnas * filas;
   const suma = new Float64Array(n);
   const peso = new Float64Array(n);
-  const salto = Math.max(1, Math.round(ancho / 4096));  // en entornos enormes se lee 1 de cada N píxeles
+  const salto = Math.max(1, Math.round(ancho / 4096));  // in huge environments only 1 pixel in N is read
   for (let y = 0; y < alto; y += salto) {
     const fila = Math.min(filas - 1, Math.floor((y / alto) * filas));
-    const w = Math.cos((0.5 - (y + 0.5) / alto) * Math.PI);  // cerca de los polos cada píxel cubre menos cielo
+    const w = Math.cos((0.5 - (y + 0.5) / alto) * Math.PI);  // near the poles each pixel covers less sky
     for (let x = 0; x < ancho; x += salto) {
       const i = (y * ancho + x) * 4;
       const lum = 0.2126 * leer(datos[i]) + 0.7152 * leer(datos[i + 1]) + 0.0722 * leer(datos[i + 2]);
-      if (!(lum >= 0) || lum === Infinity) continue;         // descarta valores rotos
+      if (!(lum >= 0) || lum === Infinity) continue;         // skips broken values
       const k = fila * columnas + Math.min(columnas - 1, Math.floor((x / ancho) * columnas));
       suma[k] += lum * w;
       peso[k] += w;
@@ -298,19 +349,19 @@ function crearRejilla(datos, ancho, alto, leer, columnas = 64, filas = 32) {
     for (let col = 0; col < columnas; col++) {
       const k = fila * columnas + col;
       const azimut = ((col + 0.5) / columnas - 0.5) * 2 * Math.PI;
-      // Misma convención con la que three.js pinta un fondo equirrectangular:
+      // The same convention three.js uses to draw an equirectangular background:
       //   u = atan2(z, x) / 2π + 0.5      v = asin(y) / π + 0.5
       dx[k] = Math.cos(elevacion) * Math.cos(azimut);
       dy[k] = Math.sin(elevacion);
       dz[k] = Math.cos(elevacion) * Math.sin(azimut);
-      omega[k] = peso[k] > 0 ? Math.cos(elevacion) : 0;      // una celda sin datos no cuenta
+      omega[k] = peso[k] > 0 ? Math.cos(elevacion) : 0;      // a cell with no data does not count
       lum[k] = peso[k] > 0 ? suma[k] / peso[k] : 0;
       total += omega[k] * lum[k];
       totalOmega += omega[k];
       if (lum[k] > lum[brillante]) brillante = k;
     }
   }
-  // Piso para las celdas negras: que un parche sin datos no arrastre el promedio.
+  // Floor for black cells, so that a patch with no data does not drag the average down.
   const piso = Math.max((total / totalOmega) * 1e-4, 1e-8);
   let totalLog = 0;
   for (let k = 0; k < n; k++) {
@@ -320,8 +371,8 @@ function crearRejilla(datos, ancho, alto, leer, columnas = 64, filas = 32) {
   return { columnas, filas, lum, logLum, omega, dx, dy, dz, brillante, media: Math.exp(totalLog / totalOmega) };
 }
 
-// Luminancia que «ve» quien mira hacia (gx, gy, gz): promedio logarítmico dentro de un cono,
-// con más peso al centro. Es la lectura de un fotómetro apuntado con la cabeza.
+// The luminance «seen» by someone looking towards (gx, gy, gz): a logarithmic average inside a cone,
+// weighted towards the centre. It is the reading of a light meter aimed with the head.
 function medir(rejilla, gx, gy, gz, medioAnguloGrados, potencia) {
   const cosBorde = Math.cos((medioAnguloGrados * Math.PI) / 180);
   const { dx, dy, dz, omega, logLum } = rejilla;
@@ -329,7 +380,7 @@ function medir(rejilla, gx, gy, gz, medioAnguloGrados, potencia) {
   for (let k = 0; k < logLum.length; k++) {
     const c = dx[k] * gx + dy[k] * gy + dz[k] * gz;
     if (c <= cosBorde) continue;
-    const t = (c - cosBorde) / (1 - cosBorde);               // 0 en el borde del cono, 1 en el centro
+    const t = (c - cosBorde) / (1 - cosBorde);               // 0 at the edge of the cone, 1 at the centre
     const w = omega[k] * (potencia > 0 ? Math.pow(t, potencia) : 1);
     suma += w * logLum[k];
     pesoTotal += w;
@@ -337,41 +388,41 @@ function medir(rejilla, gx, gy, gz, medioAnguloGrados, potencia) {
   return pesoTotal > 0 ? Math.exp(suma / pesoTotal) : rejilla.media;
 }
 
-// Exposición de referencia, en pasos: la que deja la luminancia media de TODO el entorno en el gris medio.
+// Reference exposure, in stops: the one that puts the average luminance of the WHOLE environment at middle grey.
 function evDeReferencia(rejilla, clave) {
   return Math.log2(clave / rejilla.media);
 }
 
-// Exposición a la que hay que llegar según lo que se está mirando.
+// The exposure to aim for, given what is being looked at.
 function evObjetivo(lumVista, evRef, a) {
   const evVista = Math.log2(a.clave / lumVista);
   const delta = Math.min(a.evmax, Math.max(a.evmin, (evVista - evRef) * a.fuerza));
   return evRef + delta + a.comp;
 }
 
-// Un paso de adaptación. Cerrar (hacia lo brillante) va más rápido que abrir, como el ojo.
+// One adaptation step. Closing (towards the bright side) is faster than opening, as in the eye.
 function adaptar(evActual, evMeta, dt, a) {
   const tau = evMeta < evActual ? a.tclaro : a.toscuro;
   return evActual + (evMeta - evActual) * (1 - Math.exp(-dt / Math.max(tau, 1e-3)));
 }
 
-// Hacia dónde apunta una cabeza (o cámara) con orientación q: el eje −Z girado por el cuaternión.
+// Where a head (or camera) with orientation q points: the −Z axis turned by the quaternion.
 function frenteDe(q) {
   return [-2 * (q.x * q.z + q.w * q.y), -2 * (q.y * q.z - q.w * q.x), -(1 - 2 * (q.x * q.x + q.y * q.y))];
 }
 
-// Dónde va la tarjeta: a `distancia` metros frente a la cabeza, a la altura de los ojos y viéndote.
+// Where the card goes: `distancia` metres in front of the head, at eye height and facing you.
 function colocacion(cabeza, frente, distancia) {
   let fx = frente[0], fz = frente[2];
   const largo = Math.hypot(fx, fz);
-  if (largo < 0.01) { fx = 0; fz = -1; } else { fx /= largo; fz /= largo; }  // por si miras al cenit o al piso
+  if (largo < 0.01) { fx = 0; fz = -1; } else { fx /= largo; fz /= largo; }  // in case you are looking at the zenith or at the floor
   return { x: cabeza.x + fx * distancia, y: cabeza.y + 0.05, z: cabeza.z + fz * distancia, giroY: Math.atan2(-fx, -fz) };
 }
 
-// Entorno de respaldo, por si no baja ningún .hdr: cielo, sol y piso oscuro, con valores HDR de verdad.
+// Fallback environment, in case no .hdr could be fetched: sky, sun and a dark floor, with real HDR values.
 function entornoDeRespaldo(ancho, alto) {
   const datos = new Float32Array(ancho * alto * 4);
-  const solAz = -Math.PI / 2 + 0.9, solEl = 0.5;             // el sol: a un lado del frente y a media altura
+  const solAz = -Math.PI / 2 + 0.9, solEl = 0.5;             // the sun: to one side of the front, at mid height
   const sx = Math.cos(solEl) * Math.cos(solAz), sy = Math.sin(solEl), sz = Math.cos(solEl) * Math.sin(solAz);
   for (let y = 0; y < alto; y++) {
     const el = (0.5 - (y + 0.5) / alto) * Math.PI;
@@ -380,12 +431,12 @@ function entornoDeRespaldo(ancho, alto) {
       const vx = Math.cos(el) * Math.cos(az), vy = Math.sin(el), vz = Math.cos(el) * Math.sin(az);
       const haciaSol = Math.max(0, vx * sx + vy * sy + vz * sz);
       let r, g, b;
-      if (vy >= 0) {                                         // cielo: más claro en el horizonte y junto al sol
+      if (vy >= 0) {                                         // sky: brighter at the horizon and next to the sun
         const h = Math.pow(1 - vy, 3);
         const halo = 6 * Math.pow(haciaSol, 24) + 40 * Math.pow(haciaSol, 400);
         r = 0.25 + 1.1 * h + halo; g = 0.45 + 1.2 * h + halo * 0.92; b = 0.95 + 1.0 * h + halo * 0.75;
-        if (haciaSol > 0.9986) { r += 800; g += 760; b += 640; }  // disco del sol, unos 3° de radio
-      } else {                                               // piso: oscuro, algo más claro hacia el horizonte
+        if (haciaSol > 0.9986) { r += 800; g += 760; b += 640; }  // the sun's disc, about 3° in radius
+      } else {                                               // floor: dark, a little brighter towards the horizon
         const h = Math.pow(1 + vy, 6);
         r = 0.035 + 0.25 * h; g = 0.032 + 0.22 * h; b = 0.03 + 0.2 * h;
       }
@@ -396,25 +447,25 @@ function entornoDeRespaldo(ancho, alto) {
   return datos;
 }
 
-// Pinta un «plano» oscuro en la imagen del entorno: un cuadrado visto desde el centro, que cubre
-// `fraccion` de toda la esfera y cuyo centro queda en la dirección `centro` (vector unitario).
-// Como va en la imagen, lo ven por igual el fondo, los reflejos, la luz y la medición de exposición.
-// `valor` es la luminancia del plano, lineal; `leer` y `escribir` pasan del formato de `datos` a un
-// número lineal y de regreso. La orilla se difumina a lo ancho de unos tres píxeles de la imagen,
-// para que no salga dentada. Devuelve cuántos píxeles tocó.
+// Paints a dark «plane» into the image of the environment: a square seen from the centre that covers
+// `fraccion` of the whole sphere, with its centre in the direction `centro` (a unit vector). Because
+// it lives in the image, the background, the reflections, the lighting and the exposure metering all
+// see it alike. `valor` is the luminance of the plane, linear; `leer` and `escribir` go from the
+// format of `datos` to a linear number and back. The edge is feathered across about three pixels of
+// the image, so that it does not look jagged. Returns how many pixels it touched.
 function pintarPlano(datos, ancho, alto, centro, fraccion, valor, leer = (v) => v, escribir = (v) => v) {
   const s = Math.sin(Math.PI * Math.min(Math.max(fraccion, 0), 0.45));
-  const lado = Math.sqrt(s / (1 - s));                       // media medida del cuadrado, visto a distancia 1
-  const suave = Math.max(0.012, (5 * Math.PI) / ancho);      // media anchura de la orilla difuminada, en las mismas unidades
+  const lado = Math.sqrt(s / (1 - s));                       // half the side of the square, seen from distance 1
+  const suave = Math.max(0.012, (5 * Math.PI) / ancho);      // half the width of the feathered edge, in the same units
   const lleno = escribir(valor);
   const [cx, cy, cz] = centro;
-  let ax = -cz, az = cx;                                     // un eje del cuadrado: horizontal
+  let ax = -cz, az = cx;                                     // one axis of the square: horizontal
   const largo = Math.hypot(ax, az);
   if (largo < 1e-6) { ax = 1; az = 0; } else { ax /= largo; az /= largo; }
-  const bx = cy * az, by = cz * ax - cx * az, bz = -cy * ax; // el otro eje: centro × horizontal
+  const bx = cy * az, by = cz * ax - cx * az, bz = -cy * ax; // the other axis: centre × horizontal
   const cosAz = new Float64Array(ancho), senAz = new Float64Array(ancho);
   for (let x = 0; x < ancho; x++) {
-    const azimut = ((x + 0.5) / ancho - 0.5) * 2 * Math.PI;  // misma convención que crearRejilla
+    const azimut = ((x + 0.5) / ancho - 0.5) * 2 * Math.PI;  // same convention as crearRejilla
     cosAz[x] = Math.cos(azimut); senAz[x] = Math.sin(azimut);
   }
   let tocados = 0;
@@ -425,14 +476,14 @@ function pintarPlano(datos, ancho, alto, centro, fraccion, valor, leer = (v) => 
       const dx = ce * cosAz[x], dz = ce * senAz[x];
       const hacia = dx * cx + dy * cy + dz * cz;
       if (hacia <= 0) continue;
-      // Qué tan adentro del cuadrado cae este píxel: positivo adentro, negativo afuera.
+      // How far inside the square this pixel falls: positive inside, negative outside.
       const adentro = lado - Math.max(Math.abs(dx * ax + dz * az), Math.abs(dx * bx + dy * by + dz * bz)) / hacia;
       if (adentro <= -suave) continue;
       const i = (y * ancho + x) * 4;
       if (adentro >= suave) {
         datos[i] = lleno; datos[i + 1] = lleno; datos[i + 2] = lleno;
       } else {
-        const t = (adentro + suave) / (2 * suave), tapa = t * t * (3 - 2 * t);   // 0 en la orilla de afuera, 1 en la de adentro
+        const t = (adentro + suave) / (2 * suave), tapa = t * t * (3 - 2 * t);   // 0 at the outer edge, 1 at the inner one
         for (let c = 0; c < 3; c++) datos[i + c] = escribir(leer(datos[i + c]) * (1 - tapa) + valor * tapa);
       }
       tocados++;
@@ -441,16 +492,16 @@ function pintarPlano(datos, ancho, alto, centro, fraccion, valor, leer = (v) => 
   return tocados;
 }
 
-// ── Enfoque ──
+// ── Focus ──
 
-// Rayo (origen o, dirección unitaria d) contra un rectángulo: centro c, ejes unitarios u y v,
-// normal n y medias medidas mx, my. Devuelve la distancia al cruce, o Infinity si no lo toca.
+// A ray (origin o, unit direction d) against a rectangle: centre c, unit axes u and v, normal n
+// and half sizes mx, my. Returns the distance to the hit, or Infinity if it misses.
 function rayoContraRectangulo(o, d, r) {
   const hacia = d[0] * r.n[0] + d[1] * r.n[1] + d[2] * r.n[2];
-  if (Math.abs(hacia) < 1e-6) return Infinity;                 // el rayo corre paralelo al panel
+  if (Math.abs(hacia) < 1e-6) return Infinity;                 // the ray runs parallel to the panel
   const cx = r.c[0] - o[0], cy = r.c[1] - o[1], cz = r.c[2] - o[2];
   const t = (cx * r.n[0] + cy * r.n[1] + cz * r.n[2]) / hacia;
-  if (!(t > 0.05)) return Infinity;                            // detrás de ti o pegado a la cara
+  if (!(t > 0.05)) return Infinity;                            // behind you, or right against your face
   const px = d[0] * t - cx, py = d[1] * t - cy, pz = d[2] * t - cz;
   const x = px * r.u[0] + py * r.u[1] + pz * r.u[2];
   const y = px * r.v[0] + py * r.v[1] + pz * r.v[2];
@@ -466,10 +517,11 @@ function rayoContraEsfera(o, d, e) {
   return alCentro - Math.sqrt(r2 - lejosDelRayo);
 }
 
-// A qué distancia está lo que miras, en dioptrías (1 / metros; 0 es el infinito).
-// Va un rayo al centro. Si no toca nada, ocho más a 3.5° alrededor, y si tampoco, ocho a 8°;
-// de cada anillo cuenta el cruce más cercano. Así el foco no se suelta al rozar la orilla de una
-// tarjeta, y dentro del visor perdona que los ojos no apunten justo a donde apunta la cabeza.
+// How far away the thing you are looking at is, in dioptres (1 / metres; 0 is infinity).
+// One ray goes down the centre. If it hits nothing, eight more go 3.5° around it, and if those miss
+// too, eight at 8°; from each ring the nearest hit counts. That way the focus does not let go when
+// you graze the edge of a card, and inside the headset it forgives the eyes for not pointing exactly
+// where the head does.
 function dioptriasDeLaMirada(objetivos, origen, frente, anillosGrados = [3.5, 8]) {
   const cruce = (d) => {
     let t = Infinity;
@@ -478,10 +530,10 @@ function dioptriasDeLaMirada(objetivos, origen, frente, anillosGrados = [3.5, 8]
   };
   let t = cruce(frente);
   if (t === Infinity) {
-    let dx = -frente[2], dz = frente[0];                       // derecha = frente × arriba
+    let dx = -frente[2], dz = frente[0];                       // right = forward × up
     const largo = Math.hypot(dx, dz);
     if (largo < 1e-3) { dx = 1; dz = 0; } else { dx /= largo; dz /= largo; }
-    const ax = -dz * frente[1], ay = dz * frente[0] - dx * frente[2], az = dx * frente[1];  // arriba = derecha × frente
+    const ax = -dz * frente[1], ay = dz * frente[0] - dx * frente[2], az = dx * frente[1];  // up = right × forward
     for (const grados of anillosGrados) {
       const abre = Math.tan((grados * Math.PI) / 180);
       for (let k = 0; k < 8; k++) {
@@ -496,8 +548,8 @@ function dioptriasDeLaMirada(objetivos, origen, frente, anillosGrados = [3.5, 8]
   return t === Infinity ? 0 : 1 / t;
 }
 
-// Cuál de los objetivos tienes al centro de la mirada: su lugar en la lista, o −1 si ninguno.
-// Usa los mismos rayos que el enfoque: el del centro y, si no toca nada, los dos anillos.
+// Which of the targets is at the centre of your view: its place in the list, or −1 if none.
+// It uses the same rays as the focus: the central one and, if that hits nothing, the two rings.
 function objetivoDeLaMirada(objetivos, origen, frente, anillosGrados = [3.5, 8]) {
   let mejor = -1, t = Infinity;
   const probar = (d) => {
@@ -509,10 +561,10 @@ function objetivoDeLaMirada(objetivos, origen, frente, anillosGrados = [3.5, 8])
   };
   probar(frente);
   if (mejor < 0) {
-    let dx = -frente[2], dz = frente[0];                       // derecha = frente × arriba
+    let dx = -frente[2], dz = frente[0];                       // right = forward × up
     const largo = Math.hypot(dx, dz);
     if (largo < 1e-3) { dx = 1; dz = 0; } else { dx /= largo; dz /= largo; }
-    const ax = -dz * frente[1], ay = dz * frente[0] - dx * frente[2], az = dx * frente[1];  // arriba = derecha × frente
+    const ax = -dz * frente[1], ay = dz * frente[0] - dx * frente[2], az = dx * frente[1];  // up = right × forward
     for (const grados of anillosGrados) {
       const abre = Math.tan((grados * Math.PI) / 180);
       for (let k = 0; k < 8; k++) {
@@ -527,19 +579,19 @@ function objetivoDeLaMirada(objetivos, origen, frente, anillosGrados = [3.5, 8])
   return mejor;
 }
 
-// Diámetro de la pupila, en metros. Sigue a la exposición: un paso de luz es raíz de 2 en diámetro.
-// Se mueve entre la mitad y el doble de la apertura media (dos pasos para cada lado).
+// Pupil diameter, in metres. It follows the exposure: one stop of light is a factor of √2 in diameter.
+// It moves between half and twice the average aperture (two stops either way).
 function pupila(aperturaMm, iris, deltaEv) {
   return (aperturaMm / 1000) * Math.pow(2, Math.min(1, Math.max(-1, (iris * deltaEv) / 2)));
 }
 
-// Diámetro angular (radianes) del círculo de confusión de algo que está a `distancia` metros:
-// pupila × desenfoque en dioptrías. Es la óptica de una lente delgada, vista desde la lente.
+// Angular diameter (radians) of the circle of confusion of something `distancia` metres away:
+// pupil × defocus in dioptres. This is thin-lens optics, seen from the lens.
 function circuloDeConfusion(pupilaM, dioptriasFoco, distancia, tope = 0.1) {
   return Math.min(tope, pupilaM * Math.abs(dioptriasFoco - 1 / distancia));
 }
 
-// Cuánto debe crecer el plano de una tarjeta para que le quepa su propio desenfoque, en unidades de UV.
+// How much a card's plane must grow to make room for its own blur, in UV units.
 function margenDePanel(r, cabeza, pupilaM, dioptriasFoco) {
   let radio = 0;
   for (let sx = -1; sx <= 1; sx++) for (let sy = -1; sy <= 1; sy++) {
@@ -551,12 +603,12 @@ function margenDePanel(r, cabeza, pupilaM, dioptriasFoco) {
   }
   const cx = r.c[0] - cabeza[0], cy = r.c[1] - cabeza[1], cz = r.c[2] - cabeza[2];
   const deFrente = Math.abs(cx * r.n[0] + cy * r.n[1] + cz * r.n[2]) / Math.max(Math.hypot(cx, cy, cz), 1e-6);
-  const m = (radio / Math.max(deFrente, 0.25)) * 1.15;        // vista de canto, el disco se estira sobre la tarjeta
+  const m = (radio / Math.max(deFrente, 0.25)) * 1.15;        // seen edge-on, the disc stretches across the card
   return [m / (2 * r.mx) + 0.004, m / (2 * r.my) + 0.004];
 }
 
-// Fondo: de la sigma (radianes) del desenfoque al «backgroundBlurriness» de three.js,
-// que guarda sus niveles borrosos con sigma = (1.16 × blurriness)².
+// Background: from the sigma (radians) of the blur to three.js's «backgroundBlurriness»,
+// which stores its blurred levels with sigma = (1.16 × blurriness)².
 function desenfoqueDeFondo(sigma) {
   return Math.min(1, Math.sqrt(Math.max(sigma, 0)) / 1.16);
 }
@@ -565,23 +617,23 @@ function adaptarFoco(actual, meta, dt, tau) {
   return actual + (meta - actual) * (1 - Math.exp(-dt / Math.max(tau, 1e-3)));
 }
 
-// Palanca del control: de su lista de ejes, el horizontal. En los controles del Quest los ejes
-// 0 y 1 son de un panel táctil que no traen; la palanca va en el 2 y el 3.
+// The controller's thumbstick: out of its list of axes, the horizontal one. On Quest controllers
+// axes 0 and 1 belong to a touchpad they do not have; the stick is on 2 and 3.
 function ejeDePalanca(ejes) {
   if (!ejes || ejes.length < 2) return 0;
   const v = ejes.length >= 4 ? ejes[2] : ejes[0];
   return Number.isFinite(v) ? v : 0;
 }
 
-// El otro eje de la palanca, el vertical. Empujarla hacia adelante da valores negativos.
+// The other axis of the stick, the vertical one. Pushing it forward gives negative values.
 function ejeVerticalDePalanca(ejes) {
   if (!ejes || ejes.length < 2) return 0;
   const v = ejes.length >= 4 ? ejes[3] : ejes[1];
   return Number.isFinite(v) ? v : 0;
 }
 
-// Convierte la palanca en saltos: uno por empujón, y hay que soltarla para que cuente el siguiente.
-// Devuelve +1 (a la derecha), −1 (a la izquierda) o 0.
+// Turns the stick into steps: one per push, and it has to be released before the next one counts.
+// Returns +1 (to the right), −1 (to the left) or 0.
 function pasoDePalanca(estado, x, umbral = 0.6, reposo = 0.3) {
   const fuerza = Math.abs(x);
   if (estado.armada && fuerza >= umbral) { estado.armada = false; return x > 0 ? 1 : -1; }
@@ -589,10 +641,10 @@ function pasoDePalanca(estado, x, umbral = 0.6, reposo = 0.3) {
   return 0;
 }
 
-// Girar la vista sin mover nada de la escena: se cambia el origen del espacio de referencia del
-// visor, al revés de como quieres girar tú. Devuelve dónde queda ese origen nuevo (posición y
-// orientación), medido en el espacio actual. Con grados > 0 giras a tu derecha. El eje pasa por
-// tu cabeza, así que te da la vuelta sin desplazarte.
+// Snap turn without moving anything in the scene: the origin of the headset's reference space is
+// changed instead, the opposite way to the way you want to turn. Returns where that new origin ends
+// up (position and orientation), measured in the current space. With grados > 0 you turn to your
+// right. The axis goes through your head, so it turns you around without displacing you.
 function origenParaGirar(cabeza, grados) {
   const a = grados * Math.PI / 180, s = Math.sin(a), c = Math.cos(a);
   return {
@@ -606,25 +658,300 @@ function conSigno(v) {
   return (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r).toFixed(1);
 }
 
-// Avanzar sin mover nada de la escena: igual que el giro, se mueve el origen del espacio de
-// referencia, al revés. `frente` es hacia dónde mira tu cabeza; solo cuenta su parte horizontal, así
-// que no subes ni bajas. Con metros > 0 avanzas; con metros < 0 retrocedes. Si miras derecho al
-// cenit o al piso no hay rumbo y devuelve null.
-function origenParaAvanzar(frente, metros) {
+// ── Moving around ──
+
+// How fast you go when moving continuously: it starts at `vel` metres per second and climbs evenly
+// to `velmax` over `rampa` seconds.
+function velocidadDeCorrido(segundos, vel, velmax, rampa = 3) {
+  const t = Math.min(Math.max(segundos / rampa, 0), 1);
+  return vel + (Math.max(velmax, vel) - vel) * t;
+}
+
+// A stick with a hop and a run. Pushing it gives a hop; if it is still pushed after `espera`
+// seconds, the run starts, and lasts until it is released. `fuerza` goes from 0 to 1 and `ahora` is
+// in seconds. Returns { salto, corrido }: salto is 1 only on the frame of the push; corrido is how
+// many seconds the run has lasted (0 if there is no run).
+function pulsoDePalanca(estado, fuerza, ahora, espera = 0.35, umbral = 0.6, reposo = 0.3) {
+  if (estado.armada) {
+    if (!(fuerza >= umbral)) return { salto: 0, corrido: 0 };
+    estado.armada = false;
+    estado.desde = ahora;
+    return { salto: 1, corrido: 0 };
+  }
+  if (!(fuerza > reposo)) { estado.armada = true; return { salto: 0, corrido: 0 }; }
+  return { salto: 0, corrido: Math.max(0, ahora - estado.desde - espera) };
+}
+
+// Snap turn that repeats while the stick stays pushed: one turn on the push and another every
+// `cada` seconds. Returns +1, −1 or 0, like pasoDePalanca.
+function pasoConRepeticion(estado, x, ahora, cada = 0.45, umbral = 0.6, reposo = 0.3) {
+  const paso = pasoDePalanca(estado, x, umbral, reposo);
+  if (paso) { estado.ultimo = ahora; return paso; }
+  if (!estado.armada && cada > 0 && Math.abs(x) >= umbral && ahora - estado.ultimo >= cada) {
+    estado.ultimo = ahora;
+    return x > 0 ? 1 : -1;
+  }
+  return 0;
+}
+
+// Where your head is looking, on the horizontal only: [x, z] of length 1, or null if you are looking
+// straight at the zenith or at the floor.
+function rumboHorizontal(frente) {
   const largo = Math.hypot(frente[0], frente[2]);
-  if (largo < 0.05) return null;
+  return largo < 0.05 ? null : [frente[0] / largo, frente[2] / largo];
+}
+
+// Shares out the sticks as on a drone. With both controllers, the left one goes up and down, and
+// turns when pushed sideways; the right one moves you across the floor plane. With only one, or if
+// they do not say which hand they are, that stick does both: sideways it turns, forward or back it
+// moves you.
+function repartirPalancas(fuentes) {
+  let izq = null, der = null, otra = null;
+  for (const f of fuentes) {
+    const ejes = f?.gamepad?.axes;
+    if (!ejes || ejes.length < 2) continue;
+    const p = { x: ejeDePalanca(ejes), y: ejeVerticalDePalanca(ejes) };
+    if (f.handedness === 'left') izq = p;
+    else if (f.handedness === 'right') der = p;
+    else if (!otra || Math.hypot(p.x, p.y) > Math.hypot(otra.x, otra.y)) otra = p;
+  }
+  const visto = Boolean(izq || der || otra);
+  return izq && der ? { visto, izq, der, sola: null } : { visto, izq: null, der: null, sola: izq ?? der ?? otra };
+}
+
+// How much you move this frame, given the sticks. `estados` holds the memory of each stick
+// ({ giro, sube, mueve }); `rumbo` is your horizontal heading, or null; `a` carries the settings
+// (giro, paso, vel, velmax). Returns the degrees you turn (positive = to your right), how far you
+// move in metres ([x, y, z], in the world), how many hops there were and whether you are on a run.
+function movimientoDelCuadro(estados, palancas, rumbo, ahora, dt, a) {
+  const r = { grados: 0, d: [0, 0, 0], saltos: 0, corre: false };
+  const tramo = (p, fuerza) => (p.salto ? a.paso : p.corrido > 0 && a.vel ? velocidadDeCorrido(p.corrido, a.vel, a.velmax) * fuerza * dt : 0);
+  const girar = palancas.izq ?? palancas.sola;
+  if (girar) {
+    const ladea = Math.abs(girar.x) >= Math.abs(girar.y);       // the axis pushed hardest wins
+    if (a.giro) r.grados = pasoConRepeticion(estados.giro, ladea ? girar.x : 0, ahora) * a.giro;
+    const p = pulsoDePalanca(estados.sube, ladea ? 0 : Math.abs(girar.y), ahora);
+    const cuanto = tramo(p, Math.abs(girar.y)) * (girar.y < 0 ? 1 : -1);   // pushing it forward gives negative values
+    if (cuanto && (palancas.izq || rumbo)) {
+      if (palancas.izq) r.d[1] += p.salto ? cuanto : cuanto * 0.6;        // with both controllers: up or down, a little slower
+      else { r.d[0] += rumbo[0] * cuanto; r.d[2] += rumbo[1] * cuanto; }  // with a single one: forward or back
+      if (p.salto) r.saltos++; else r.corre = true;
+    }
+  }
+  const trasladar = palancas.der;
+  if (trasladar && rumbo) {
+    const largo = Math.hypot(trasladar.x, trasladar.y);
+    const p = pulsoDePalanca(estados.mueve, Math.min(largo, 1), ahora);
+    const derecha = [-rumbo[1], rumbo[0]];                      // to your right, on the horizontal
+    if (p.salto && a.paso) {
+      // A hop goes straight: forward, back or sideways, whichever way the stick was pushed hardest.
+      const alFrente = Math.abs(trasladar.y) >= Math.abs(trasladar.x);
+      const s = (alFrente ? (trasladar.y < 0 ? 1 : -1) : (trasladar.x > 0 ? 1 : -1)) * a.paso;
+      const eje = alFrente ? rumbo : derecha;
+      r.d[0] += eje[0] * s; r.d[2] += eje[1] * s;
+      r.saltos++;
+    } else if (p.corrido > 0 && a.vel) {
+      const v = (velocidadDeCorrido(p.corrido, a.vel, a.velmax) * dt) / Math.max(1, largo);
+      r.d[0] += (derecha[0] * trasladar.x - rumbo[0] * trasladar.y) * v;
+      r.d[2] += (derecha[1] * trasladar.x - rumbo[1] * trasladar.y) * v;
+      r.corre = true;
+    }
+  }
+  return r;
+}
+
+// ── Shapes, panels and cables ──
+
+// From the world to the frame of the cards (the «ancla», which only translates and turns about the
+// vertical axis) and back. `ancla` is { x, y, z, giroY }.
+function alAncla(ancla, p) {
+  const x = p[0] - ancla.x, z = p[2] - ancla.z, c = Math.cos(ancla.giroY), s = Math.sin(ancla.giroY);
+  return [c * x - s * z, p[1] - ancla.y, s * x + c * z];
+}
+function delAncla(ancla, p) {
+  const c = Math.cos(ancla.giroY), s = Math.sin(ancla.giroY);
+  return [c * p[0] + s * p[2] + ancla.x, p[1] + ancla.y, c * p[2] - s * p[0] + ancla.z];
+}
+
+// The eight connectors of a panel of `ancho` × `alto`: two on each side, one third and two thirds
+// of the way along. Each one has its place on the panel's plane [x, y] and the way it points [nx, ny].
+function puertosDePanel(ancho, alto) {
+  const w = ancho / 2, h = alto / 2, puertos = [];
+  for (const t of [-1, 1]) {
+    puertos.push({ p: [(t * ancho) / 6, h], n: [0, 1] }, { p: [(t * ancho) / 6, -h], n: [0, -1] });
+    puertos.push({ p: [-w, (t * alto) / 6], n: [-1, 0] }, { p: [w, (t * alto) / 6], n: [1, 0] });
+  }
+  return puertos;
+}
+
+// A point on the plane of a panel (which only turns about the vertical axis), put into the frame the
+// panel lives in. `panel` is { x, y, z, giroY }. With `soloGirar` it turns without translating, which
+// is what a direction needs.
+function delPanel(panel, p, soloGirar = false) {
+  const c = Math.cos(panel.giroY), s = Math.sin(panel.giroY);
+  return soloGirar ? [c * p[0], p[1], -s * p[0]] : [c * p[0] + panel.x, p[1] + panel.y, panel.z - s * p[0]];
+}
+
+// The four control points of the cable between two connectors: it leaves each one straight, the way
+// the connector points, and bends in the middle. The further apart they are, the longer the straight part.
+function curvaDeCable(a, na, b, nb) {
+  const largo = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const k = Math.min(1.5, Math.max(0.12, 0.4 * largo));
+  return [a, [a[0] + na[0] * k, a[1] + na[1] * k, a[2] + na[2] * k], [b[0] + nb[0] * k, b[1] + nb[1] * k, b[2] + nb[2] * k], b];
+}
+
+// Which of several points a ray is aiming at. Each point counts as a sphere of radius `radio`; with
+// `grados` > 0 that sphere grows with distance, so a far target is as easy to hit as a near one.
+// Returns { i, t }: the place in the list of the best-centred one (-1 if none) and how far along the
+// ray it is.
+function apuntado(centros, origen, dir, radio, grados = 0) {
+  const abre = Math.tan((grados * Math.PI) / 180);
+  let i = -1, t = Infinity, mejor = 1;
+  for (let k = 0; k < centros.length; k++) {
+    const cx = centros[k][0] - origen[0], cy = centros[k][1] - origen[1], cz = centros[k][2] - origen[2];
+    const tk = cx * dir[0] + cy * dir[1] + cz * dir[2];
+    if (!(tk > 0.02)) continue;                                 // behind the controller
+    const lejos = Math.sqrt(Math.max(0, cx * cx + cy * cy + cz * cz - tk * tk));
+    const falla = lejos / Math.max(radio, tk * abre);           // below 1, the ray passes inside the target
+    if (falla < mejor) { mejor = falla; i = k; t = tk; }
+  }
+  return { i, t };
+}
+
+// Where a ray (origin o, unit direction d) crosses a rectangle (centre c, unit axes u and v, normal n,
+// half sizes mx and my). Returns { t, x, y }: the distance along the ray and the hit point, measured
+// from the centre along u and v. Returns null when the ray misses.
+function puntoEnRectangulo(o, d, r) {
+  const hacia = d[0] * r.n[0] + d[1] * r.n[1] + d[2] * r.n[2];
+  if (Math.abs(hacia) < 1e-6) return null;                      // the ray runs parallel to it
+  const cx = r.c[0] - o[0], cy = r.c[1] - o[1], cz = r.c[2] - o[2];
+  const t = (cx * r.n[0] + cy * r.n[1] + cz * r.n[2]) / hacia;
+  if (!(t > 0.02)) return null;
+  const px = d[0] * t - cx, py = d[1] * t - cy, pz = d[2] * t - cz;
+  const x = px * r.u[0] + py * r.u[1] + pz * r.u[2];
+  const y = px * r.v[0] + py * r.v[1] + pz * r.v[2];
+  return Math.abs(x) <= r.mx && Math.abs(y) <= r.my ? { t, x, y } : null;
+}
+
+// A rectangle that belongs to a panel, described in the frame the panel lives in. `panel` is
+// { x, y, z, giroY }. The rectangle is centred at (x, y) on the panel's plane and `z` metres in front
+// of it, with half sizes mx and my. With `alReves` it faces the back of the panel.
+function rectanguloDePanel(panel, { x = 0, y = 0, z = 0, mx, my, alReves = false }) {
+  const c = Math.cos(panel.giroY), s = Math.sin(panel.giroY), k = alReves ? -1 : 1;
   return {
-    posicion: { x: (-metros * frente[0]) / largo, y: 0, z: (-metros * frente[2]) / largo, w: 1 },
-    orientacion: { x: 0, y: 0, z: 0, w: 1 },
+    c: [panel.x + c * x + s * z, panel.y + y, panel.z - s * x + c * z],
+    u: [k * c, 0, -k * s], v: [0, 1, 0], n: [k * s, 0, k * c], mx, my,
   };
+}
+
+// Is this point (in the frame the panel lives in) behind the panel?
+function detrasDePanel(panel, p) {
+  return (p[0] - panel.x) * Math.sin(panel.giroY) + (p[2] - panel.z) * Math.cos(panel.giroY) < 0;
+}
+
+// The turn (about the vertical axis) that makes something at `desde` face the point `hacia`.
+function giroParaVer(desde, hacia) {
+  return Math.atan2(hacia[0] - desde[0], hacia[2] - desde[2]);
+}
+
+// ── Board: names, keyboard and saving ──
+
+// Panel letters, by their place in the list: A, B, … Z, AA, AB, …
+function letraDePanel(i) {
+  let s = '';
+  for (let n = Math.floor(i); n >= 0; n = Math.floor(n / 26) - 1) s = String.fromCharCode(65 + (n % 26)) + s;
+  return s;
+}
+
+// The on-screen keyboard: its keys and its overall size, in metres, measured from the centre of the
+// keyboard (x to the right, y up). `lectura` is the height of the read-out strip above the keys. The
+// same list drives the drawing and the hit test. With `conSistema` there is one more key, which calls
+// the headset's own keyboard.
+function teclasDelTeclado(conSistema = false, paso = 0.09, margen = 0.03, lectura = 0.11) {
+  const filas = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKLÑ', 'ZXCVBNM.,-'];
+  const ancho = 10 * paso + 2 * margen, alto = lectura + 5 * paso + 2 * margen;
+  const teclas = [];
+  const poner = (id, texto, col, fila, cuantas) => teclas.push({
+    id, texto, w: cuantas * paso, h: paso,
+    x: -ancho / 2 + margen + (col + cuantas / 2) * paso,
+    y: alto / 2 - margen - lectura - (fila + 0.5) * paso,
+  });
+  filas.forEach((letras, fila) => [...letras].forEach((c, col) => poner(c, c, col, fila, 1)));
+  if (conSistema) {
+    poner('espacio', 'ESPACIO', 0, 4, 3); poner('borrar', 'BORRAR', 3, 4, 2);
+    poner('sistema', 'TECLADO QUEST', 5, 4, 3); poner('listo', 'LISTO', 8, 4, 2);
+  } else {
+    poner('espacio', 'ESPACIO', 0, 4, 4); poner('borrar', 'BORRAR', 4, 4, 3); poner('listo', 'LISTO', 7, 4, 3);
+  }
+  return { teclas, ancho, alto };
+}
+
+// The key under a point of the keyboard, or null.
+function teclaEn(teclas, x, y) {
+  return teclas.find((k) => Math.abs(x - k.x) <= k.w / 2 && Math.abs(y - k.y) <= k.h / 2) ?? null;
+}
+
+// What a key does to the text being edited: titles are one short line.
+function aplicarTecla(texto, id, max) {
+  const letras = [...texto];
+  if (id === 'borrar') return letras.slice(0, -1).join('');
+  if (id === 'espacio') return letras.length && letras.length < max && !texto.endsWith(' ') ? texto + ' ' : texto;
+  return [...id].length === 1 && letras.length < max ? texto + id : texto;
+}
+
+// Tidies a title that comes from outside (a saved board, a text field): one line, no control
+// characters, single spaces, at most `max` characters.
+function limpiarTitulo(valor, max) {
+  if (typeof valor !== 'string') return '';
+  const limpio = valor.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return [...limpio].slice(0, max).join('').trim();
+}
+
+// The board as plain data, ready to be saved: panels (title, place, turn), cables (which connector of
+// which panel at each end) and shapes (kind and place). Places are in the frame of the cards.
+function empacarTablero(paneles, cables, figuras) {
+  const r = (v) => Math.round(v * 1000) / 1000;
+  return {
+    v: 1,
+    paneles: paneles.map((p) => ({ t: p.titulo, p: p.p.map(r), g: r(p.giro) })),
+    cables: cables.map((c) => [c[0], c[1], c[2], c[3]]),
+    figuras: figuras.map((f) => ({ k: f.tipo, p: f.p.map(r) })),
+  };
+}
+
+// Checks a saved board before it is used. Entries that do not look right are dropped, and a board
+// that makes no sense at all gives null. `lim` is { paneles, figuras, tipos, puertos, titulo }.
+function leerTablero(d, lim) {
+  if (!d || typeof d !== 'object' || d.v !== 1) return null;
+  if (!Array.isArray(d.paneles) || !Array.isArray(d.cables) || !Array.isArray(d.figuras)) return null;
+  const lugar = (p) => Array.isArray(p) && p.length === 3 && p.every((v) => Number.isFinite(v) && Math.abs(v) <= 1000);
+  const paneles = [], cables = [], figuras = [];
+  for (const p of d.paneles.slice(0, lim.paneles)) {
+    // Cables name panels by their place in this list, so a broken panel spoils the whole board.
+    if (!p || typeof p !== 'object' || !lugar(p.p) || !Number.isFinite(p.g)) return null;
+    paneles.push({ titulo: limpiarTitulo(p.t, lim.titulo), p: [...p.p], giro: p.g });
+  }
+  const usados = new Set();
+  for (const c of d.cables) {
+    if (!Array.isArray(c) || c.length !== 4 || !c.every(Number.isInteger)) continue;
+    const [pa, qa, pb, qb] = c;
+    if (pa === pb || Math.min(pa, pb, qa, qb) < 0 || Math.max(pa, pb) >= paneles.length || Math.max(qa, qb) >= lim.puertos) continue;
+    if (usados.has(`${pa}.${qa}`) || usados.has(`${pb}.${qb}`)) continue;   // one cable per connector
+    usados.add(`${pa}.${qa}`).add(`${pb}.${qb}`);
+    cables.push([pa, qa, pb, qb]);
+  }
+  for (const f of d.figuras.slice(0, lim.figuras)) {
+    if (f && typeof f === 'object' && Number.isInteger(f.k) && f.k >= 0 && f.k < lim.tipos && lugar(f.p)) figuras.push({ tipo: f.k, p: [...f.p] });
+  }
+  return { paneles, cables, figuras };
 }
 // </puro>
 
 
-// ─── 4. Lienzos: tarjeta de prueba y letrero de medición ────────────
+// ─── 4. Canvases: the test card and the meter sign ──────────────────
 const FUENTE = 'system-ui, "Segoe UI", Roboto, "Noto Sans", sans-serif';
 const PANGRAMA = 'El veloz murciélago hindú comía feliz cardillo y kiwi';
-const RENGLONES_CM = [10, 8, 6, 4, 3, 2, 1.5, 1];  // alto de letra de cada renglón, a escala real
+const RENGLONES_CM = [10, 8, 6, 4, 3, 2, 1.5, 1];  // letter height of each line, at real scale
 
 function recortarPorPalabras(g, texto, anchoMax) {
   const palabras = texto.split(' ');
@@ -632,8 +959,8 @@ function recortarPorPalabras(g, texto, anchoMax) {
   return palabras.join(' ');
 }
 
-// Todas las tarjetas llevan el mismo diseño; cambian el rótulo y el color, para saber cuál estás viendo.
-// `anchoM` es el ancho real de la tarjeta: con él los renglones dicen su alto verdadero.
+// All the cards share one design; the label and the colour change, so you know which one you are
+// looking at. `anchoM` is the real width of the card: with it, each line states its true height.
 function dibujarTarjeta({ cara, lado, acento, titulo = 'GRAVIMIND 0.2', anchoM = TARJETA.ancho,
   pieIzquierdo = 'Gatillo: gira la tarjeta', pieDerecho = 'Tarjeta de 1.6 × 1 m, a 2 m de ti' }) {
   const W = 2048, H = 1280, margen = 72;
@@ -645,7 +972,7 @@ function dibujarTarjeta({ cara, lado, acento, titulo = 'GRAVIMIND 0.2', anchoM =
   g.fillStyle = '#f4f1ea';
   g.fillRect(0, 0, W, H);
 
-  g.fillStyle = acento;                                     // franja de encabezado
+  g.fillStyle = acento;                                     // header band
   g.fillRect(0, 0, W, 220);
   g.fillStyle = '#ffffff';
   g.textBaseline = 'middle';
@@ -656,7 +983,7 @@ function dibujarTarjeta({ cara, lado, acento, titulo = 'GRAVIMIND 0.2', anchoM =
   g.font = `700 84px ${FUENTE}`;
   g.fillText(`${cara} · ${lado}`, W - margen, 114);
 
-  const yFlecha = 312;                                      // flecha: si la cara saliera en espejo, apuntaría al revés
+  const yFlecha = 312;                                      // arrow: if the face came out mirrored, it would point the other way
   g.fillStyle = '#16181d';
   g.fillRect(margen, yFlecha - 14, 400, 28);
   g.beginPath();
@@ -669,7 +996,7 @@ function dibujarTarjeta({ cara, lado, acento, titulo = 'GRAVIMIND 0.2', anchoM =
   g.font = `600 58px ${FUENTE}`;
   g.fillText('Esta flecha apunta a tu derecha', margen + 540, yFlecha + 2);
 
-  g.textBaseline = 'alphabetic';                            // renglones de lectura, del más grande al más chico
+  g.textBaseline = 'alphabetic';                            // reading lines, from the largest to the smallest
   let y = 400;
   RENGLONES_CM.forEach((cm, i) => {
     const px = Math.round(cm * pxPorCm);
@@ -684,7 +1011,7 @@ function dibujarTarjeta({ cara, lado, acento, titulo = 'GRAVIMIND 0.2', anchoM =
     g.fillText(recortarPorPalabras(g, `${cmReales} cm · ${PANGRAMA}`, W - margen - x0), x0, y);
   });
 
-  g.font = `500 46px ${FUENTE}`;                            // pie
+  g.font = `500 46px ${FUENTE}`;                            // footer
   g.fillStyle = '#5b6170';
   g.textAlign = 'left';
   g.fillText(pieIzquierdo, margen, H - 58);
@@ -704,6 +1031,35 @@ function reducirLienzo(origen, ancho, alto) {
   return lienzo;
 }
 
+const AYUDA = { W: 2048, H: 432 };
+function dibujarAyuda() {
+  const lienzo = document.createElement('canvas');
+  lienzo.width = AYUDA.W; lienzo.height = AYUDA.H;
+  const g = lienzo.getContext('2d');
+  g.fillStyle = '#0b1020';
+  g.fillRect(0, 0, AYUDA.W, AYUDA.H);
+  g.textBaseline = 'alphabetic';
+  const renglones = [
+    ['IZQUIERDA', 'palanca arriba o abajo: subes o bajas · a los lados: giras'],
+    ['DERECHA', 'palanca: te mueve · un toque salta, sostenida corre'],
+    ['AGARRE', 'toma y mueve figuras y paneles · con algo tomado, el gatillo lo borra (un panel, a la segunda)'],
+    ['GATILLO', 'conector: saca un cable · título: lo edita · lo demás: voltea la tarjeta'],
+    ['BOTONES', 'B: figura nueva · Y: panel nuevo · A o X: todo frente a ti'],
+  ];
+  renglones.forEach(([quien, que], i) => {
+    const y = 78 + i * 80;
+    g.font = `700 46px ${FUENTE}`;
+    g.fillStyle = '#ffb454';
+    g.fillText(quien, 44, y);
+    let px = 46;                                    // the text shrinks until the line fits
+    g.font = `500 ${px}px ${FUENTE}`;
+    while (px > 30 && g.measureText(que).width > AYUDA.W - 404) { px -= 2; g.font = `500 ${px}px ${FUENTE}`; }
+    g.fillStyle = '#e9edf7';
+    g.fillText(que, 360, y);
+  });
+  return lienzo;
+}
+
 const HUD = { W: 1024, H: 192 };
 function dibujarHud(g, { titulo, delta, meta, pie, telemetria = '' }) {
   const { W, H } = HUD;
@@ -714,23 +1070,23 @@ function dibujarHud(g, { titulo, delta, meta, pie, telemetria = '' }) {
   g.fillStyle = '#e9edf7';
   g.font = `700 52px ${FUENTE}`;
   g.fillText(titulo, 36, 70);
-  if (telemetria) {                                         // renglón chico bajo el título
+  if (telemetria) {                                         // small line under the title
     g.fillStyle = '#9aa6c4';
     g.font = `500 27px ${FUENTE}`;
     g.fillText(recortarPorPalabras(g, telemetria, 580), 36, 110);
   }
 
-  if (delta !== null) {                                     // medidor: izquierda cierra, derecha abre
+  if (delta !== null) {                                     // meter: left closes, right opens
     const x0 = 640, x1 = W - 44, yM = 58;
     const aX = (v) => x0 + ((Math.min(AJUSTES.evmax, Math.max(AJUSTES.evmin, v)) - AJUSTES.evmin) / (AJUSTES.evmax - AJUSTES.evmin || 1)) * (x1 - x0);
     g.strokeStyle = '#3a4670';
     g.lineWidth = 6;
     g.beginPath(); g.moveTo(x0, yM); g.lineTo(x1, yM); g.stroke();
     g.beginPath(); g.moveTo(aX(0), yM - 20); g.lineTo(aX(0), yM + 20); g.stroke();
-    g.strokeStyle = '#9aa6c4';                              // a dónde va
+    g.strokeStyle = '#9aa6c4';                              // where it is heading
     g.lineWidth = 4;
     g.beginPath(); g.arc(aX(meta), yM, 15, 0, Math.PI * 2); g.stroke();
-    g.fillStyle = '#ffb454';                                // dónde está
+    g.fillStyle = '#ffb454';                                // where it is now
     g.beginPath(); g.arc(aX(delta), yM, 10, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#9aa6c4';
     g.font = `500 26px ${FUENTE}`;
@@ -746,33 +1102,33 @@ function dibujarHud(g, { titulo, delta, meta, pie, telemetria = '' }) {
 }
 
 
-// ─── 5. Escena y entorno HDR ────────────────────────────────────────
+// ─── 5. Scene and HDR environment ───────────────────────────────────
 let THREE = null, RGBELoader = null;
 let renderer, escena, camara;
-let ancla, tarjeta, cerca, lejos, muyLejos, letrero, marca, texturaHud, lienzoHud;
+let ancla, tarjeta, cerca, lejos, muyLejos, letrero, marca, texturaHud, lienzoHud, piso;
 let entorno = null;        // { textura, nombre, deRespaldo, ancho }
-let rejilla = null;        // luminancias del entorno, para medir
-let evRef = 0;             // exposición media del entorno, en pasos
-let ev = 0, evMeta = 0;    // exposición actual y a la que va
+let rejilla = null;        // luminances of the environment, for metering
+let evRef = 0;             // average exposure of the environment, in stops
+let ev = 0, evMeta = 0;    // current exposure and the one it is heading for
 let lumVista = 0;
 let saltarAdaptacion = true;
 
-// Enfoque. Todo se lleva en dioptrías (1 / metros): ahí el ojo y las lentes se portan parejo.
-let focoActivo = false;                      // el desenfoque está funcionando
-let focoFallo = null;                        // motivo, si un sombreador no compiló
-let dioptrias = 0.5, dioptriasMeta = 0.5;    // a qué distancia se enfoca y a cuál va
-let pupilaM = 0;                             // diámetro de la pupila, en metros
+// Focus. Everything is kept in dioptres (1 / metres): that is where the eye and lenses behave evenly.
+let focoActivo = false;                      // depth of field is working
+let focoFallo = null;                        // the reason, if a shader did not compile
+let dioptrias = 0.5, dioptriasMeta = 0.5;    // the distance in focus and the one it is heading for
+let pupilaM = 0;                             // pupil diameter, in metres
 let saltarFoco = true;
 let fondoBorroso = false;
-const paneles = [];                          // tarjetas que se desenfocan
-const objetivos = [];                        // todo lo que el autoenfoque puede tocar
+const paneles = [];                          // cards that get blurred
+const objetivos = [];                        // everything autofocus can land on
 const focoComun = { uDioptrias: { value: 0.5 }, uApertura: { value: 0 }, uGanancia: { value: 1 } };
 
-// Sombreador de las tarjetas. El desenfoque se hace DENTRO de la textura de cada tarjeta:
-// un disco de tomas sobre los mipmaps, del tamaño que dicta la óptica. El plano crece lo justo
-// para que el borde también se difumine. (Los comentarios de GLSL van sin acentos a propósito.)
+// The cards' shader. The blur is done INSIDE each card's texture: a disc of taps over the mipmaps,
+// of the size the optics dictate. The plane grows just enough for the edge to blur as well.
+// (GLSL comments are kept to plain ASCII on purpose.)
 const VERTICE_PANEL = /* glsl */`
-uniform vec2 uMargen;      // cuanto crece el plano por lado, en unidades de UV
+uniform vec2 uMargen;      // how much the plane grows per side, in UV units
 varying vec2 vUv;
 varying vec3 vVista;
 
@@ -787,17 +1143,17 @@ void main() {
 
 const FRAGMENTO_PANEL = /* glsl */`
 uniform sampler2D map;
-uniform vec2 uTam;         // tamano de la textura, en texeles
-uniform float uGanancia;   // luz propia de la tarjeta
-uniform float uDioptrias;  // 1 / distancia de enfoque; 0 = infinito
-uniform float uApertura;   // diametro de la pupila, en metros; 0 = sin desenfoque
+uniform vec2 uTam;         // texture size, in texels
+uniform float uGanancia;   // the card's own light
+uniform float uDioptrias;  // 1 / focus distance; 0 = infinity
+uniform float uApertura;   // pupil diameter, in metres; 0 = no blur
 varying vec2 vUv;
 varying vec3 vVista;
 
 const int TOMAS = 12;
-const float TOPE = 0.1;    // circulo de confusion maximo, en radianes
+const float TOPE = 0.1;    // largest circle of confusion, in radians
 
-// Fraccion de una toma (un cuadrito de medio lado "medio") que cae dentro de la imagen.
+// Fraction of a tap (a small square of half side "medio") that falls inside the image.
 float dentro(vec2 uv, vec2 medio) {
   vec2 a = clamp((uv + medio) / (2.0 * medio), 0.0, 1.0);
   vec2 b = clamp((1.0 - uv + medio) / (2.0 * medio), 0.0, 1.0);
@@ -808,8 +1164,8 @@ void main() {
   float distancia = length(vVista);
   vec3 rumbo = vVista / distancia;
 
-  // Angulo que cubre un pixel aqui, en cada eje de la pantalla. Sale de las derivadas,
-  // asi que vale para cada ojo, cualquier proyeccion y cualquier resolucion.
+  // Angle covered by one pixel here, along each screen axis. It comes from the derivatives,
+  // so it holds for either eye, any projection and any resolution.
   float radX = max(length(dFdx(rumbo)), 1e-7);
   float radY = max(length(dFdy(rumbo)), 1e-7);
   vec2 duvX = dFdx(vUv);
@@ -819,14 +1175,14 @@ void main() {
   vec4 nitida = vec4(texture2D(map, clamp(vUv, 0.0, 1.0)).rgb, dentro(vUv, medioPixel));
   vec4 color = nitida;
 
-  // Optica: diametro angular del circulo de confusion = pupila x desenfoque en dioptrias.
+  // Optics: angular diameter of the circle of confusion = pupil x defocus in dioptres.
   float beta = min(TOPE, uApertura * abs(uDioptrias - 1.0 / distancia));
-  float radioX = 0.5 * beta / radX;    // radio del desenfoque, en pixeles
+  float radioX = 0.5 * beta / radX;    // blur radius, in pixels
   float radioY = 0.5 * beta / radY;
   float radio = max(radioX, radioY);
 
   if (radio > 0.5) {
-    // Un disco de tomas; cada una lee el nivel de mipmap que cubre su parte del disco.
+    // A disc of taps; each one reads the mipmap level that covers its share of the disc.
     float paso = 2.0 / sqrt(float(TOMAS));
     vec2 texelX = duvX * uTam;
     vec2 texelY = duvY * uTam;
@@ -836,8 +1192,8 @@ void main() {
     vec3 suma = vec3(0.0);
     float peso = 0.0;
     for (int i = 0; i < TOMAS; i++) {
-      // Dos anillos, de 4 y de 8 tomas, cada toma con la misma porcion del disco. Van en pares
-      // opuestos: asi la imagen desenfocada no se corre de lugar.
+      // Two rings, of 4 and of 8 taps, each tap with the same share of the disc. They go in
+      // opposite pairs, so the blurred image does not shift.
       float r = i < 4 ? 0.408 : 0.816;
       float a = i < 4 ? float(i) * 1.5707963 : (float(i - 4) + 0.5) * 0.7853982;
       vec2 uv = vUv + duvX * (r * cos(a) * radioX) + duvY * (r * sin(a) * radioY);
@@ -851,7 +1207,7 @@ void main() {
 
   if (color.a < 0.004) discard;
   gl_FragColor = vec4(color.rgb * uGanancia, color.a);
-  // La misma curva de tonos y la misma exposicion que todo lo demas.
+  // The same tone curve and the same exposure as everything else.
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
@@ -871,10 +1227,10 @@ function crearRenderer() {
   }
   renderer.toneMapping = THREE[TONOS[AJUSTES.tono]];
   renderer.xr.enabled = true;
-  renderer.xr.setFoveation(0);                     // sin rebajar la resolución en las orillas: aquí importa leer
+  renderer.xr.setFoveation(0);                     // no lowering of the resolution towards the edges: here, reading matters
   renderer.xr.setFramebufferScaleFactor(AJUSTES.escala);
   renderer.xr.addEventListener('sessionend', alTerminar);
-  // Si un sombreador no compila en este equipo, que se sepa en la página y no solo en la consola.
+  // If a shader does not compile on this device, say so on the page and not only in the console.
   renderer.debug.onShaderError = (gl, programa, vertice, fragmento) => {
     const detalle = (gl.getShaderInfoLog(fragmento) || gl.getShaderInfoLog(vertice) || gl.getProgramInfoLog(programa) || 'sin detalle').trim().split('\n')[0];
     anotar(`Un sombreador no compiló: ${detalle}`, 'error');
@@ -888,7 +1244,7 @@ function crearRenderer() {
 }
 
 function candidatosHdr(valor) {
-  // Con «/» o terminado en .hdr se toma como ruta o URL tuya; si no, como nombre de los de ejemplo.
+  // With a «/» or ending in .hdr it is taken as a path or URL of yours; otherwise, as the name of a sample one.
   if (valor.includes('/') || valor.toLowerCase().endsWith('.hdr')) return [valor];
   return BASES_HDR.map((base) => `${base}${valor}.hdr`);
 }
@@ -896,27 +1252,27 @@ function candidatosHdr(valor) {
 function texturaEquirrectangular(datosMedioFlotante, ancho, alto) {
   const t = new THREE.DataTexture(datosMedioFlotante, ancho, alto, THREE.RGBAFormat, THREE.HalfFloatType);
   t.mapping = THREE.EquirectangularReflectionMapping;
-  t.colorSpace = THREE.LinearSRGBColorSpace;      // lineal: así three.js le aplica al fondo la misma exposición
+  t.colorSpace = THREE.LinearSRGBColorSpace;      // linear: that way three.js applies the same exposure to the background
   t.minFilter = THREE.LinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = false;
-  t.flipY = true;                                 // la fila 0 de los datos es el cenit
+  t.flipY = true;                                 // row 0 of the data is the zenith
   t.needsUpdate = true;
   return t;
 }
 
-// El plano negro: una bandera grande y oscura pintada en el entorno, alta y del lado contrario a lo
-// más brillante, para que la exposición tenga a dónde abrirse. Queda seis pasos abajo de la
-// luminancia media. La exposición de referencia sigue siendo la del entorno sin el plano: así todo
-// lo demás se ve igual que antes de ponerlo.
+// The black plane: a large dark flag painted into the environment, high up and on the side opposite
+// the brightest area, so that the exposure has somewhere to open up. It sits six stops below the
+// average luminance. The reference exposure is still that of the environment without the plane, so
+// everything else looks the same as before it was added.
 function ponerPlano(datos, ancho, alto, leer, escribir) {
   if (!(AJUSTES.plano > 0)) return;
   const media = rejilla.media, b = rejilla.brillante, el = (AJUSTES.planoel * Math.PI) / 180;
-  let hx = -rejilla.dx[b], hz = -rejilla.dz[b];              // en horizontal, del lado contrario a lo más brillante
+  let hx = -rejilla.dx[b], hz = -rejilla.dz[b];              // on the horizontal, on the side opposite the brightest area
   const largo = Math.hypot(hx, hz);
   if (largo < 1e-3) { hx = 0; hz = -1; } else { hx /= largo; hz /= largo; }
   pintarPlano(datos, ancho, alto, [Math.cos(el) * hx, Math.sin(el), Math.cos(el) * hz], AJUSTES.plano, media / 64, leer, escribir);
-  rejilla = crearRejilla(datos, ancho, alto, leer);          // la medición sí ve el plano
+  rejilla = crearRejilla(datos, ancho, alto, leer);          // the metering does see the plane
   rejilla.media = media;
   anotar(`Plano negro pintado en el entorno: cubre ${Math.round(AJUSTES.plano * 100)} % de todo, centrado a ${AJUSTES.planoel}° de altura, del lado contrario a lo más brillante. Se quita con ?plano=0.`);
 }
@@ -939,7 +1295,7 @@ async function cargarEntorno() {
       anotar(`Entorno: no se pudo con ${url} (${err.message})`, 'aviso');
     }
   }
-  // Ninguno bajó: se genera uno, para que la exposición se pueda probar de todos modos.
+  // None could be fetched: one is generated, so that the exposure can be tried out anyway.
   const ancho = 512, alto = 256;
   const flotantes = entornoDeRespaldo(ancho, alto);
   rejilla = crearRejilla(flotantes, ancho, alto, (v) => v);
@@ -950,9 +1306,9 @@ async function cargarEntorno() {
   return { textura: texturaEquirrectangular(medios, ancho, alto), nombre: 'respaldo generado', deRespaldo: true, ancho };
 }
 
-// Un panel que se ve por los dos lados y se lee al derecho desde ambos: dos caras espalda con espalda.
-// Con la misma textura en las dos sirve tal cual para imágenes importadas.
-// Con `enfocable`, la tarjeta entra al enfoque: se desenfoca según su distancia y el autoenfoque la puede tocar.
+// A panel that is seen from both sides and reads the right way round from either: two faces back to
+// back. With the same texture on both it works as it is for imported images. With `enfocable`, the
+// card takes part in the focus: it blurs according to its distance and autofocus can land on it.
 function crearPanelDosCaras(ancho, alto, frente, reverso = frente, { ganancia = 1, conExposicion = true, enfocable = false } = {}) {
   const grupo = new THREE.Group();
   const geometria = new THREE.PlaneGeometry(ancho, alto);
@@ -960,10 +1316,10 @@ function crearPanelDosCaras(ancho, alto, frente, reverso = frente, { ganancia = 
   for (const [textura, giroY] of [[frente, 0], [reverso, Math.PI]]) {
     const material = panel && focoActivo ? materialConFoco(textura, panel.uMargen) : materialSimple(textura, ganancia, conExposicion);
     const cara = new THREE.Mesh(geometria, material);
-    cara.rotation.y = giroY;                       // la segunda cara mira hacia atrás, así no sale en espejo
+    cara.rotation.y = giroY;                       // the second face looks backwards, so it does not come out mirrored
     grupo.add(cara);
     if (panel) {
-      cara.frustumCulled = false;                  // el plano crece al desenfocarse: que no se descarte por su tamaño original
+      cara.frustumCulled = false;                  // the plane grows as it blurs: do not cull it by its original size
       panel.caras.push({ malla: cara, textura });
     }
   }
@@ -985,19 +1341,19 @@ function materialConFoco(textura, uMargen) {
     uniforms: {
       map: { value: textura },
       uTam: { value: new THREE.Vector2(textura.image.width, textura.image.height) },
-      uMargen,                                     // propio de cada tarjeta
-      uGanancia: focoComun.uGanancia,              // los otros tres los comparten todas
+      uMargen,                                     // each card has its own
+      uGanancia: focoComun.uGanancia,              // the other three are shared by all of them
       uDioptrias: focoComun.uDioptrias,
       uApertura: focoComun.uApertura,
     },
     vertexShader: VERTICE_PANEL,
     fragmentShader: FRAGMENTO_PANEL,
-    transparent: true,                             // el borde difuminado se mezcla con lo de atrás
+    transparent: true,                             // the feathered edge blends with what is behind
     side: THREE.FrontSide,
   });
 }
 
-// Un rectángulo (o esfera) que el autoenfoque puede tocar. Sus datos se leen del objeto en cada cuadro.
+// A rectangle (or sphere) autofocus can land on. Its data is read from the object every frame.
 function nuevoObjetivo(objeto, mx, my) {
   const objetivo = { objeto, mx, my, c: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0], n: [0, 0, 1] };
   objetivos.push(objetivo);
@@ -1016,7 +1372,7 @@ function leerObjetivos() {
   }
 }
 
-// Si el desenfoque no puede funcionar, las tarjetas vuelven al material sencillo de la versión 0.1.
+// If depth of field cannot work, the cards go back to the plain material of version 0.1.
 function apagarFoco(motivo) {
   focoActivo = false;
   for (const p of paneles) for (const c of p.caras) {
@@ -1028,11 +1384,11 @@ function apagarFoco(motivo) {
   anotar(`Desenfoque apagado: ${motivo}. Las tarjetas se ven como en la versión 0.1.`, 'aviso');
 }
 
-// Coloca una tarjeta a cierta distancia y rumbo de ti (grados; azimut positivo = a tu derecha), viéndote.
+// Places a card at a given distance and bearing from you (degrees; positive azimuth = to your right), facing you.
 function ubicar(grupo, distancia, azimut, elevacion) {
   const az = (azimut * Math.PI) / 180, el = (elevacion * Math.PI) / 180;
   const x = distancia * Math.cos(el) * Math.sin(az);
-  const y = -0.05 + distancia * Math.sin(el);     // tus ojos quedan 5 cm abajo del centro de la tarjeta principal
+  const y = -0.05 + distancia * Math.sin(el);     // your eyes are 5 cm below the centre of the main card
   const z = DISTANCIA - distancia * Math.cos(el) * Math.cos(az);
   grupo.position.set(x, y, z);
   grupo.rotation.set(0, Math.atan2(-x, DISTANCIA - z), 0);
@@ -1047,16 +1403,16 @@ function texturaDeLienzo(lienzo) {
 
 function crearObjetos() {
   escena.background = entorno.textura;
-  escena.environment = entorno.textura;            // la misma imagen ilumina la geometría (IBL)
+  escena.environment = entorno.textura;            // the same image lights the geometry (IBL)
 
   evRef = evDeReferencia(rejilla, AJUSTES.clave);
   ev = evMeta = evRef + AJUSTES.comp;
 
-  ancla = new THREE.Group();                       // todo lo que aparece frente a ti cuelga de aquí
+  ancla = new THREE.Group();                       // everything that appears in front of you hangs from here
   escena.add(ancla);
 
-  // Tarjeta: luz propia, calibrada contra el entorno para que su blanco quede en `blanco`
-  // con la exposición media. De ahí en adelante se cierra y se abre con todo lo demás.
+  // Card: it gives off its own light, calibrated against the environment so that its white sits at
+  // `blanco` at the average exposure. From there on it closes and opens with everything else.
   const ganancia = AJUSTES.blanco / Math.pow(2, evRef);
   focoActivo = Boolean(AJUSTES.foco);
   focoComun.uGanancia.value = ganancia;
@@ -1068,8 +1424,8 @@ function crearObjetos() {
   );
   ancla.add(tarjeta);
 
-  // Esferas de referencia, iluminadas solo por el entorno: una cromada y una gris mate.
-  // El reflejo de la cromada debe verse igual de brillante que el fondo, siempre.
+  // Reference spheres, lit by the environment alone: one chrome, one matte grey.
+  // The reflection in the chrome one must always look as bright as the background.
   const esfera = new THREE.SphereGeometry(0.1, 48, 32);
   const cromo = new THREE.Mesh(esfera, new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0 }));
   const gris = new THREE.Mesh(esfera, new THREE.MeshStandardMaterial({ color: 0x777777, metalness: 0, roughness: 1 }));
@@ -1078,17 +1434,17 @@ function crearObjetos() {
   ancla.add(cromo, gris);
   objetivos.push({ objeto: cromo, radio: 0.1, c: [0, 0, 0] }, { objeto: gris, radio: 0.1, c: [0, 0, 0] });
 
-  // Letrero de medición: es un instrumento, por eso NO pasa por la exposición.
+  // Meter sign: it is an instrument, which is why it does NOT go through the exposure.
   lienzoHud = document.createElement('canvas');
   lienzoHud.width = HUD.W; lienzoHud.height = HUD.H;
   texturaHud = texturaDeLienzo(lienzoHud);
   letrero = crearPanelDosCaras(1.0, 1.0 * HUD.H / HUD.W, texturaHud, texturaHud, { conExposicion: false });
-  letrero.position.set(0, -0.66, 0.002);          // 2 mm al frente: el borde difuminado de la tarjeta no pelea con él
+  letrero.position.set(0, -0.66, 0.002);          // 2 mm in front: the card's feathered edge does not fight with it
   ancla.add(letrero);
-  nuevoObjetivo(letrero, 0.5, 0.5 * HUD.H / HUD.W);  // no se desenfoca, pero al mirarlo el foco se queda a su distancia
+  nuevoObjetivo(letrero, 0.5, 0.5 * HUD.H / HUD.W);  // it does not blur, but looking at it keeps the focus at its distance
 
-  // Dos tarjetas más, una cerca y una lejos, para ver el foco ir y venir. Llevan la misma imagen por los dos lados.
-  // Miden lo mismo a la vista (unos 18° de ancho) aunque una sea diez veces más grande que la otra.
+  // Two more cards, one near and one far, to watch the focus come and go. They carry the same image on
+  // both sides. They look the same size (about 18° wide) although one is ten times larger than the other.
   const imagenCerca = texturaDeLienzo(reducirLienzo(dibujarTarjeta({
     cara: 'CERCA', lado: '0.9 m', acento: '#5f3dc4', titulo: 'ENFOQUE', anchoM: 0.28,
     pieIzquierdo: '', pieDerecho: 'Tarjeta de 0.28 × 0.175 m, a 0.9 m de ti',
@@ -1101,7 +1457,7 @@ function crearObjetos() {
   }), 1024, 640));
   lejos = crearPanelDosCaras(2.8, 1.75, imagenLejos, imagenLejos, { ganancia, enfocable: true });
   ubicar(lejos, 9, 31.5, 5);
-  // Y una cuarta, a 25 m y más a la derecha: del mismo tamaño a la vista que las otras dos.
+  // And a fourth, 25 m away and further to the right: the same apparent size as the other two.
   const imagenMuyLejos = texturaDeLienzo(reducirLienzo(dibujarTarjeta({
     cara: 'MUY LEJOS', lado: '25 m', acento: '#9c6b00', titulo: 'ENFOQUE', anchoM: 7.8,
     pieIzquierdo: '', pieDerecho: 'Tarjeta de 7.8 × 4.9 m, a 25 m de ti',
@@ -1110,24 +1466,518 @@ function crearObjetos() {
   ubicar(muyLejos, 25, 51, 5);
   ancla.add(cerca, lejos, muyLejos);
 
-  // Aro de calibración: señala la celda más brillante según la medición.
+  // Calibration ring: it marks the brightest cell according to the metering.
   marca = new THREE.Mesh(
     new THREE.RingGeometry(1.75, 2.0, 64),
     new THREE.MeshBasicMaterial({ color: 0xff2fd6, side: THREE.DoubleSide, toneMapped: false }),
   );
   escena.add(marca);
 
-  // Todas las tarjetas se pueden voltear; cada una recuerda hacia dónde miraba.
+  // Every card can be flipped; each one remembers which way it was facing.
   for (const grupo of [tarjeta, cerca, lejos, muyLejos]) hacerVolteable(grupo);
 
   crearVineta();
+  crearManipulables();
   colocarPorDefecto();
 }
 
-// Viñeta de comodidad: cuando la vista salta, la orilla se oscurece un instante y se vuelve a abrir.
-// Es un plano negro pegado a tu cabeza, con un hueco al centro. Va lejos y encima de todo, y solo se
-// dibuja mientras dura el efecto. Usa un material de los que ya trae three.js, sin sombreador propio.
-const VINETA = { libre: 20, negra: 40, cubre: 75, lejos: 10 };  // grados desde el centro de la vista; metros
+// Things you can grab, move, create and delete with the controllers.
+//
+// Shapes are lit by the environment, like the two reference spheres, so they close and open with the
+// exposure. Project panels, cables, the keyboard and the pointer rays are tools: they must stay
+// readable at any exposure, so they do NOT go through tone mapping (same rule as the meter sign).
+const FIGURAS = [
+  ['cubo', () => new THREE.BoxGeometry(0.16, 0.16, 0.16), 0xd9480f],
+  ['esfera', () => new THREE.SphereGeometry(0.1, 32, 20), 0x1c7ed6],
+  ['cilindro', () => new THREE.CylinderGeometry(0.08, 0.08, 0.18, 32), 0x2b8a3e],
+  ['cono', () => new THREE.ConeGeometry(0.09, 0.2, 32), 0xe8a400],
+  ['tetraedro', () => new THREE.TetrahedronGeometry(0.12), 0x9c36b5],
+  ['octaedro', () => new THREE.OctahedronGeometry(0.11), 0x0b7285],
+  ['dodecaedro', () => new THREE.DodecahedronGeometry(0.1), 0xc2255c],
+  ['icosaedro', () => new THREE.IcosahedronGeometry(0.1), 0x5f3dc4],
+];
+const RADIO_FIGURA = 0.11;      // metres: how big each shape counts for pointing and for autofocus
+const MAX_FIGURAS = 300;
+const MAX_PANELES = 40;
+// Project panel, in metres. `puerto` is the diameter of a connector, `franja` the height of the title
+// strip and `titulo` the longest title allowed, in characters. W × H is its canvas: a pixel per millimetre.
+const PANEL = { ancho: 1.2, alto: 0.8, puerto: 0.05, franja: 0.13, titulo: 28, W: 1200, H: 800 };
+const COLOR_CABLE = 0xffb454;
+const CLAVE_TABLERO = 'gravimind-tablero-v1';   // where this browser keeps the board
+const figuras = [];             // { malla, tipo, k, objetivo, tomada }
+const panelesProyecto = [];     // { grupo, titulo, lienzo, textura, material, puertos, objetivo, tomada, avisoHasta }
+const puertos = [];             // every connector: { panel, malla, p, n, lado, enlace, jalando }
+const enlaces = [];             // cables in place: { a, b, malla, firma }
+const rayos = [];               // one pointer ray per controller
+const manos = new Map();        // what each controller is doing: buttons held, thing carried, cable pulled
+let geometrias = null, siguienteFigura = 0;
+let geo = null, matPuerto = null, materialCable = null;
+let clavija = null, cableSuelto = null, manoConCable = null;   // the cable being pulled: its loose end, its tube and whose it is
+let teclado = null;             // the on-screen keyboard, once it has been opened
+let cambioPendiente = false, ultimoGuardado = -Infinity, guardadoFallo = false;
+
+function crearFigura(tipo, local) {
+  if (figuras.length >= MAX_FIGURAS) return null;
+  const [nombre, , color] = FIGURAS[tipo];
+  const malla = new THREE.Mesh(geometrias[tipo], new THREE.MeshStandardMaterial({ color, metalness: 0, roughness: 0.45 }));
+  malla.position.set(local[0], local[1], local[2]);
+  ancla.add(malla);                                // they hang from the same frame as the cards
+  const figura = { malla, tipo: nombre, k: tipo, objetivo: { objeto: malla, radio: RADIO_FIGURA, c: [0, 0, 0] }, tomada: false };
+  objetivos.push(figura.objetivo);                 // autofocus can land on them too
+  figuras.push(figura);
+  return figura;
+}
+
+function borrarFigura(figura) {
+  const i = figuras.indexOf(figura), k = objetivos.indexOf(figura.objetivo);
+  if (i < 0) return;
+  figuras.splice(i, 1);
+  if (k >= 0) objetivos.splice(k, 1);
+  ancla.remove(figura.malla);
+  figura.malla.material.dispose();
+}
+
+// A project panel is a sheet of glass with a title, six empty slots (two rows of three) that wait
+// for images and documents, and eight connectors, two per side.
+function dibujarPanelProyecto(lienzo, titulo, letra, aviso = false) {
+  const g = lienzo.getContext('2d'), { W, H } = PANEL;
+  const caja = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
+  g.clearRect(0, 0, W, H);
+  caja(6, 6, W - 12, H - 12, 28);
+  g.fillStyle = 'rgba(14, 20, 38, 0.62)'; g.fill();
+  g.lineWidth = 5; g.strokeStyle = 'rgba(214, 224, 245, 0.75)'; g.stroke();
+
+  // Title strip: the text shrinks until it fits, and an empty title leaves a hint in its place.
+  const margen = 48, pista = 'gatillo aquí: editar título';
+  g.textBaseline = 'middle';
+  g.textAlign = 'right';
+  g.font = `500 24px ${FUENTE}`;
+  g.fillStyle = 'rgba(235, 240, 252, 0.5)';
+  g.fillText(pista, W - margen, 80);
+  const libre = W - 2 * margen - g.measureText(pista).width - 30;
+  g.textAlign = 'left';
+  let px = 58;
+  g.font = `700 ${px}px ${FUENTE}`;
+  while (px > 22 && g.measureText(titulo).width > libre) { px -= 2; g.font = `700 ${px}px ${FUENTE}`; }
+  g.fillStyle = titulo ? '#e9edf7' : 'rgba(235, 240, 252, 0.4)';
+  g.fillText(titulo || 'SIN TÍTULO', margen, 78);
+
+  // Slots: an empty one looks like grey glass and shows its name (A1 … A6).
+  const arriba = 140, hueco = 26, w = (W - 2 * margen - 2 * hueco) / 3, h = (H - arriba - margen - hueco) / 2;
+  g.textAlign = 'center';
+  for (let i = 0; i < 6; i++) {
+    const x = margen + (i % 3) * (w + hueco), y = arriba + Math.floor(i / 3) * (h + hueco);
+    caja(x, y, w, h, 18);
+    g.fillStyle = 'rgba(200, 210, 230, 0.20)'; g.fill();
+    g.lineWidth = 3; g.strokeStyle = 'rgba(235, 240, 252, 0.55)'; g.stroke();
+    g.fillStyle = 'rgba(235, 240, 252, 0.7)';
+    g.font = `600 44px ${FUENTE}`;
+    g.fillText(`${letra}${i + 1}`, x + w / 2, y + h / 2);
+  }
+
+  // A panel asks once before it is deleted: this red band covers the title strip meanwhile.
+  if (aviso) {
+    caja(24, 22, W - 48, 106, 20);
+    g.fillStyle = 'rgba(196, 40, 40, 0.95)'; g.fill();
+    g.fillStyle = '#ffffff';
+    g.font = `700 44px ${FUENTE}`;
+    g.fillText('GATILLO OTRA VEZ: BORRAR ESTE PANEL', W / 2, 78);
+  }
+}
+
+function redibujarPanel(panel) {
+  dibujarPanelProyecto(panel.lienzo, panel.titulo, letraDePanel(panelesProyecto.indexOf(panel)), panel.avisoHasta > 0);
+  panel.textura.needsUpdate = true;
+}
+
+function crearPanelProyecto(titulo) {
+  if (panelesProyecto.length >= MAX_PANELES) return null;
+  const lienzo = document.createElement('canvas');
+  lienzo.width = PANEL.W; lienzo.height = PANEL.H;
+  const textura = texturaDeLienzo(lienzo);
+  const material = new THREE.MeshBasicMaterial({ map: textura, transparent: true, side: THREE.FrontSide, toneMapped: false });
+  const grupo = new THREE.Group();
+  for (const giroY of [0, Math.PI]) {              // two faces, so it reads the right way round from both sides
+    const cara = new THREE.Mesh(geo.panel, material);
+    cara.rotation.y = giroY;
+    grupo.add(cara);
+  }
+  const panel = { grupo, titulo, lienzo, textura, material, puertos: [], objetivo: nuevoObjetivo(grupo, PANEL.ancho / 2, PANEL.alto / 2), tomada: false, avisoHasta: 0 };
+  for (const { p, n } of puertosDePanel(PANEL.ancho, PANEL.alto)) {
+    const lado = n[1] === 1 ? 'arriba' : n[1] === -1 ? 'abajo' : n[0] === 1 ? 'derecha' : 'izquierda';
+    const malla = new THREE.Mesh(geo[lado], matPuerto.suelto);
+    malla.position.set(p[0], p[1], 0);
+    malla.renderOrder = 2;                         // drawn after the glass, so its own panel never hides it
+    grupo.add(malla);
+    const puerto = { panel, malla, p, n, lado, enlace: null, jalando: false };
+    panel.puertos.push(puerto);
+    puertos.push(puerto);
+  }
+  ancla.add(grupo);
+  panelesProyecto.push(panel);
+  redibujarPanel(panel);
+  return panel;
+}
+
+function borrarPanelProyecto(panel) {
+  const i = panelesProyecto.indexOf(panel);
+  if (i < 0) return;
+  if (teclado?.panel === panel) cerrarTeclado();
+  for (const puerto of panel.puertos) {
+    if (puerto.enlace) quitarEnlace(puerto.enlace);
+    puertos.splice(puertos.indexOf(puerto), 1);
+  }
+  panelesProyecto.splice(i, 1);
+  const k = objetivos.indexOf(panel.objetivo);
+  if (k >= 0) objetivos.splice(k, 1);
+  ancla.remove(panel.grupo);
+  panel.material.dispose();
+  panel.textura.dispose();
+  for (const otro of panelesProyecto.slice(i)) redibujarPanel(otro);   // the ones after it move up a letter
+}
+
+// Takes back the «trigger again to delete» warning of a panel.
+function quitarAviso(panel) {
+  if (!panel.avisoHasta) return;
+  panel.avisoHasta = 0;
+  redibujarPanel(panel);
+}
+
+function ponerTitulo(panel, titulo) {
+  if (panel.titulo === titulo) return;
+  panel.titulo = titulo;
+  redibujarPanel(panel);
+  if (teclado?.panel === panel) dibujarTeclado();
+  sincronizarCampos();
+  marcarCambio();
+}
+
+// Where a connector sits and which way it points, in the frame of the cards.
+function lugarDePuerto(puerto) {
+  const g = puerto.panel.grupo, panel = { x: g.position.x, y: g.position.y, z: g.position.z, giroY: g.rotation.y };
+  return { c: delPanel(panel, puerto.p), n: delPanel(panel, puerto.n, true) };
+}
+
+// The cable itself: a thin tube along a Bézier curve. `a` and `b` are { c, n }: place and heading of each end.
+function tuboDeCable(a, b) {
+  const v = curvaDeCable(a.c, a.n, b.c, b.n).map((q) => new THREE.Vector3(q[0], q[1], q[2]));
+  return new THREE.TubeGeometry(new THREE.CubicBezierCurve3(v[0], v[1], v[2], v[3]), 28, 0.006, 6, false);
+}
+
+const firmaDeCable = (a, b) => [...a.c, ...a.n, ...b.c, ...b.n].map((v) => v.toFixed(4)).join();
+
+// A lone connector is half a circle of grey glass poking out of the edge of its panel. Pulled out or
+// plugged in, it becomes a full circle in the colour of the cable.
+function pintarPuerto(puerto) {
+  const lleno = Boolean(puerto.enlace) || puerto.jalando;
+  puerto.malla.geometry = lleno ? geo.completo : geo[puerto.lado];
+  puerto.malla.material = lleno ? matPuerto.lleno : matPuerto.suelto;
+}
+
+function crearEnlace(a, b) {
+  const la = lugarDePuerto(a), lb = lugarDePuerto(b);
+  const enlace = { a, b, malla: new THREE.Mesh(tuboDeCable(la, lb), materialCable), firma: firmaDeCable(la, lb) };
+  enlace.malla.frustumCulled = false;
+  ancla.add(enlace.malla);
+  a.enlace = b.enlace = enlace;
+  enlaces.push(enlace);
+  pintarPuerto(a); pintarPuerto(b);
+  return enlace;
+}
+
+function quitarEnlace(enlace) {
+  const i = enlaces.indexOf(enlace);
+  if (i < 0) return;
+  enlaces.splice(i, 1);
+  ancla.remove(enlace.malla);
+  enlace.malla.geometry.dispose();
+  enlace.a.enlace = enlace.b.enlace = null;
+  pintarPuerto(enlace.a); pintarPuerto(enlace.b);
+}
+
+// Cables follow their panels: a tube is rebuilt only when one of its ends has moved.
+function actualizarEnlaces() {
+  for (const e of enlaces) {
+    const a = lugarDePuerto(e.a), b = lugarDePuerto(e.b), firma = firmaDeCable(a, b);
+    if (firma === e.firma) continue;
+    e.firma = firma;
+    e.malla.geometry.dispose();
+    e.malla.geometry = tuboDeCable(a, b);
+  }
+}
+
+// The cable you are pulling right now, from a connector to the tip of the ray (or to the connector it snaps to).
+function ponerCableSuelto(a, b) {
+  if (!cableSuelto) {
+    cableSuelto = new THREE.Mesh(tuboDeCable(a, b), materialCable);
+    cableSuelto.frustumCulled = false;
+    ancla.add(cableSuelto);
+  } else {
+    cableSuelto.geometry.dispose();
+    cableSuelto.geometry = tuboDeCable(a, b);
+  }
+  clavija.position.set(b.c[0], b.c[1], b.c[2]);
+  clavija.visible = true;
+}
+
+function quitarCableSuelto() {
+  if (cableSuelto) { ancla.remove(cableSuelto); cableSuelto.geometry.dispose(); cableSuelto = null; }
+  clavija.visible = false;
+}
+
+// ── On-screen keyboard ──
+// A board of keys that hangs under the panel whose title is being edited. You point at a key and pull
+// the trigger. It is the same idea as the keyboard in Reina XR, drawn on a single canvas.
+function crearTeclado() {
+  const { teclas, ancho, alto } = teclasDelTeclado(false);
+  const lienzo = document.createElement('canvas');
+  lienzo.width = 1024; lienzo.height = Math.round((1024 * alto) / ancho);
+  const textura = texturaDeLienzo(lienzo);
+  const grupo = new THREE.Group();
+  const tabla = new THREE.Mesh(new THREE.PlaneGeometry(ancho, alto), new THREE.MeshBasicMaterial({ map: textura, transparent: true, toneMapped: false }));
+  const resalte = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.28, depthWrite: false, toneMapped: false }));
+  resalte.position.z = 0.002;                      // the key under the ray lights up
+  resalte.renderOrder = 3;                         // drawn after the board; drawn before it, the board would cover it
+  resalte.visible = false;
+  grupo.add(tabla, resalte);
+  teclado = {
+    grupo, lienzo, textura, resalte, teclas, ancho, alto, panel: null, alReves: false, conSistema: false, uso: 0,
+    objetivo: { objeto: grupo, mx: ancho / 2, my: alto / 2, c: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0], n: [0, 0, 1] },
+  };
+}
+
+function dibujarTeclado() {
+  const { lienzo, teclas, ancho, panel } = teclado;
+  const g = lienzo.getContext('2d'), W = lienzo.width, H = lienzo.height, k = W / ancho;   // k: pixels per metre
+  const caja = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
+  g.clearRect(0, 0, W, H);
+  caja(3, 3, W - 6, H - 6, 26);
+  g.fillStyle = 'rgba(11, 16, 32, 0.94)'; g.fill();
+  g.lineWidth = 4; g.strokeStyle = 'rgba(214, 224, 245, 0.7)'; g.stroke();
+
+  // Read-out: the title as it stands, with a caret at the end.
+  const texto = `${panel?.titulo ?? ''}_`;
+  let px = 56;
+  g.textBaseline = 'middle';
+  g.textAlign = 'left';
+  g.font = `700 ${px}px ${FUENTE}`;
+  while (px > 24 && g.measureText(texto).width > W - 96) { px -= 2; g.font = `700 ${px}px ${FUENTE}`; }
+  g.fillStyle = '#e9edf7';
+  g.fillText(texto, 48, (H / 2 - (teclas[0].y + teclas[0].h / 2) * k) / 2 + 8);   // centred in the strip above the keys
+
+  g.textAlign = 'center';
+  for (const t of teclas) {
+    const w = t.w * k, h = t.h * k, x = W / 2 + t.x * k - w / 2, y = H / 2 - t.y * k - h / 2;
+    caja(x + 5, y + 5, w - 10, h - 10, 12);
+    g.fillStyle = t.id === 'listo' ? '#ffb454' : t.id.length > 1 ? 'rgba(58, 70, 112, 0.95)' : 'rgba(36, 85, 108, 0.95)';
+    g.fill();
+    g.fillStyle = t.id === 'listo' ? '#1b1203' : '#ffffff';
+    g.font = t.id.length > 1 ? `700 ${t.id === 'sistema' ? 22 : 28}px ${FUENTE}` : `700 46px ${FUENTE}`;
+    g.fillText(t.texto, x + w / 2, y + h / 2 + 2);
+  }
+  teclado.textura.needsUpdate = true;
+}
+
+// Opens the keyboard under a panel. With `alReves` it hangs on the back, for when you are behind the panel.
+function abrirTeclado(panel, alReves) {
+  if (!teclado) crearTeclado();
+  cerrarTeclado();
+  const conSistema = Boolean(renderer.xr.getSession?.()?.isSystemKeyboardSupported);
+  Object.assign(teclado, { panel, alReves, conSistema, teclas: teclasDelTeclado(conSistema).teclas, uso: performance.now() });
+  teclado.grupo.position.set(0, -(PANEL.alto / 2 + 0.05 + teclado.alto / 2), alReves ? -0.06 : 0.06);
+  teclado.grupo.rotation.set(0, alReves ? Math.PI : 0, 0);
+  teclado.resalte.visible = false;
+  panel.grupo.add(teclado.grupo);
+  objetivos.push(teclado.objetivo);                // looking at it keeps the focus at its distance
+  dibujarTeclado();
+}
+
+function cerrarTeclado() {
+  const panel = teclado?.panel;
+  if (!panel) return;
+  panel.grupo.remove(teclado.grupo);
+  const k = objetivos.indexOf(teclado.objetivo);
+  if (k >= 0) objetivos.splice(k, 1);
+  teclado.panel = null;
+  for (const mano of manos.values()) { mano.tecla = null; mano.sobreTabla = false; }
+  ponerTitulo(panel, panel.titulo.trim());
+}
+
+function teclear(id) {
+  const panel = teclado?.panel;
+  if (!panel) return;
+  teclado.uso = performance.now();
+  if (id === 'listo') cerrarTeclado();
+  else if (id === 'sistema') tecladoDelVisor(panel);
+  else ponerTitulo(panel, aplicarTecla(panel.titulo, id, PANEL.titulo));
+}
+
+// The headset's own keyboard, which also takes dictation. Meta Quest Browser shows it over an
+// immersive session when a text field of the page takes focus, and what you type lands in that field
+// (here, the field of this panel in the page's list of titles). The key that calls it only appears
+// when the browser says it supports it. NOT tried in a headset yet.
+function tecladoDelVisor(panel) {
+  const campo = $('titulos').querySelectorAll('input')[panelesProyecto.indexOf(panel)];
+  if (!campo) return;
+  try {
+    campo.value = panel.titulo;
+    campo.focus();
+  } catch (err) {
+    anotar(`El teclado del visor no abrió: ${err.name}`, 'aviso');
+  }
+}
+
+// ── Saving the board ──
+// The board (panels, cables and shapes) is kept in this browser, so it is still there when you open
+// the page again. It is written at most once a second, and only after something changed.
+function marcarCambio() {
+  cambioPendiente = true;
+}
+
+function estadoDelTablero() {
+  return empacarTablero(
+    panelesProyecto.map((p) => ({ titulo: p.titulo, p: [p.grupo.position.x, p.grupo.position.y, p.grupo.position.z], giro: p.grupo.rotation.y })),
+    enlaces.map((e) => [panelesProyecto.indexOf(e.a.panel), e.a.panel.puertos.indexOf(e.a), panelesProyecto.indexOf(e.b.panel), e.b.panel.puertos.indexOf(e.b)]),
+    figuras.map((f) => ({ tipo: f.k, p: [f.malla.position.x, f.malla.position.y, f.malla.position.z] })),
+  );
+}
+
+function guardarTablero() {
+  cambioPendiente = false;
+  ultimoGuardado = performance.now();
+  if (!AJUSTES.guardar || guardadoFallo) return;
+  try {
+    localStorage.setItem(CLAVE_TABLERO, JSON.stringify(estadoDelTablero()));
+  } catch (err) {
+    guardadoFallo = true;                          // say it once, not after every change
+    anotar(`El tablero no se pudo guardar en este navegador: ${err.name}`, 'aviso');
+  }
+  pintarEstadoDelTablero();
+}
+
+function tableroGuardado() {
+  try {
+    const texto = localStorage.getItem(CLAVE_TABLERO);
+    if (!texto) return null;
+    const tablero = leerTablero(JSON.parse(texto), { paneles: MAX_PANELES, figuras: MAX_FIGURAS, tipos: FIGURAS.length, puertos: 8, titulo: PANEL.titulo });
+    if (!tablero) anotar('Lo guardado en este navegador no se pudo leer; se usa el tablero de muestra', 'aviso');
+    return tablero;
+  } catch (err) {
+    anotar(`Lo guardado en este navegador no se pudo leer (${err.name}); se usa el tablero de muestra`, 'aviso');
+    return null;
+  }
+}
+
+// The page's own list of panel titles: a plain text field per panel. It is the easy way to rename
+// them, because the browser's keyboard and dictation work here, and it is also where the headset's
+// keyboard writes when it is called from inside a session.
+function pintarTablero() {
+  $('titulos').replaceChildren(...panelesProyecto.map((panel, i) => {
+    const fila = document.createElement('label'), letra = document.createElement('span'), campo = document.createElement('input');
+    letra.textContent = letraDePanel(i);
+    campo.type = 'text';
+    campo.maxLength = PANEL.titulo;
+    campo.autocomplete = 'off';
+    campo.value = panel.titulo;
+    campo.setAttribute('aria-label', `Título del panel ${letraDePanel(i)}`);
+    campo.addEventListener('input', () => ponerTitulo(panel, limpiarTitulo(campo.value, PANEL.titulo)));
+    fila.append(letra, campo);
+    return fila;
+  }));
+  pintarEstadoDelTablero();
+}
+
+function pintarEstadoDelTablero() {
+  const cuenta = `${panelesProyecto.length} paneles, ${figuras.length} figuras, ${enlaces.length} cables`;
+  $('estado-tablero').textContent = !AJUSTES.guardar ? `${cuenta}. No se guarda (ajuste guardar=0).`
+    : guardadoFallo ? `${cuenta}. Este navegador no dejó guardarlo.`
+    : `${cuenta}. Se guarda solo en este navegador: lo que muevas, crees, borres o renombres sigue aquí al volver a abrir la página.`;
+}
+
+// Every text field shows its panel's title, except the one being typed in.
+function sincronizarCampos() {
+  $('titulos').querySelectorAll('input').forEach((campo, i) => {
+    const titulo = panelesProyecto[i]?.titulo ?? '';
+    if (campo !== document.activeElement && campo.value !== titulo) campo.value = titulo;
+  });
+}
+
+function crearManipulables() {
+  geometrias = FIGURAS.map(([, hacer]) => hacer());
+  const medio = (desde) => new THREE.CircleGeometry(PANEL.puerto / 2, 24, desde, Math.PI);
+  geo = {
+    panel: new THREE.PlaneGeometry(PANEL.ancho, PANEL.alto),
+    completo: new THREE.CircleGeometry(PANEL.puerto / 2, 32),
+    arriba: medio(0), abajo: medio(Math.PI), derecha: medio(-Math.PI / 2), izquierda: medio(Math.PI / 2),
+  };
+  // Connectors lie in the plane of their panel; the polygon offset keeps them on top of it from both sides.
+  const encima = { transparent: true, side: THREE.DoubleSide, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
+  matPuerto = {
+    suelto: new THREE.MeshBasicMaterial({ color: 0xcfd6e6, opacity: 0.55, ...encima }),
+    lleno: new THREE.MeshBasicMaterial({ color: COLOR_CABLE, opacity: 1, ...encima }),
+  };
+  materialCable = new THREE.MeshBasicMaterial({ color: COLOR_CABLE, toneMapped: false });
+  clavija = new THREE.Mesh(new THREE.SphereGeometry(PANEL.puerto / 2, 16, 12), materialCable);   // the loose end of the cable you pull
+  clavija.visible = false;
+  ancla.add(clavija);
+
+  const guardado = AJUSTES.guardar ? tableroGuardado() : null;
+  if (guardado) {
+    // The board as you left it.
+    for (const p of guardado.paneles) {
+      const panel = crearPanelProyecto(p.titulo);
+      panel.grupo.position.set(p.p[0], p.p[1], p.p[2]);
+      panel.grupo.rotation.set(0, p.giro, 0);
+    }
+    for (const [pa, qa, pb, qb] of guardado.cables) crearEnlace(panelesProyecto[pa].puertos[qa], panelesProyecto[pb].puertos[qb]);
+    for (const f of guardado.figuras) crearFigura(f.tipo, f.p);
+    anotar(`Tablero recuperado de este navegador: ${panelesProyecto.length} paneles, ${figuras.length} figuras, ${enlaces.length} cables`);
+  } else {
+    // Sample board. Project panels: on your left, 1.8 m away, facing you.
+    for (let i = 0; i < Math.round(AJUSTES.paneles); i++) {
+      const panel = crearPanelProyecto(`PROYECTO ${letraDePanel(i)}`);
+      ubicar(panel.grupo, 1.8, -75 - 43 * i, 0);
+    }
+    // Shapes: a curved shelf below the cards, 90 cm from you.
+    for (let i = 0; i < Math.round(AJUSTES.figuras); i++) {
+      const az = ((-42 + 12 * i) * Math.PI) / 180, radio = 0.9 * Math.cos(Math.PI / 6);
+      crearFigura(i % FIGURAS.length, [radio * Math.sin(az), -0.5, DISTANCIA - radio * Math.cos(az)]);
+    }
+  }
+  siguienteFigura = figuras.length % FIGURAS.length;
+
+  // One ray per controller, to see where you point. It is a tool, so it skips the exposure.
+  const largo = new THREE.BoxGeometry(0.003, 0.003, 1);
+  for (let i = 0; i < 2; i++) {
+    const rayo = new THREE.Mesh(largo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, toneMapped: false }));
+    rayo.visible = false;
+    rayo.frustumCulled = false;
+    escena.add(rayo);
+    rayos.push(rayo);
+  }
+
+  // Floor grid: only shown while you move, to give a sense of speed.
+  piso = new THREE.GridHelper(40, 40, 0xb9c6e4, 0x7486ad);
+  piso.material.transparent = true;
+  piso.material.opacity = 0;
+  piso.material.depthWrite = false;
+  piso.visible = false;
+  escena.add(piso);
+
+  // Sign with the controls, above the middle card. It skips the exposure too.
+  if (AJUSTES.ayuda) {
+    const textura = texturaDeLienzo(dibujarAyuda());
+    const ayuda = crearPanelDosCaras(2.2, 2.2 * AYUDA.H / AYUDA.W, textura, textura, { conExposicion: false });
+    ayuda.position.set(0, TARJETA.alto / 2 + 0.06 + 1.1 * AYUDA.H / AYUDA.W, 0.002);
+    ancla.add(ayuda);
+  }
+}
+
+// Comfort vignette: when the view jumps, the edge darkens for a moment and opens again. It is a
+// black plane stuck to your head, with a hole in the middle. It sits far away and on top of
+// everything, and is only drawn while the effect lasts. It uses a material three.js already has,
+// with no shader of its own.
+const VINETA = { libre: 20, negra: 40, cubre: 75, lejos: 10 };  // degrees from the centre of the view; metres
 let vineta = null, vinetaDesde = -Infinity;
 
 function crearVineta() {
@@ -1137,7 +1987,7 @@ function crearVineta() {
   const tangente = (grados) => Math.tan((grados * Math.PI) / 180);
   const radio = (grados) => (lado / 2) * tangente(grados) / tangente(VINETA.cubre);
   const degradado = g.createRadialGradient(lado / 2, lado / 2, radio(VINETA.libre), lado / 2, lado / 2, radio(VINETA.negra));
-  degradado.addColorStop(0, '#000000');            // este mapa se lee como opacidad: negro no tapa, blanco tapa
+  degradado.addColorStop(0, '#000000');            // this map is read as opacity: black lets through, white covers
   degradado.addColorStop(1, '#ffffff');
   g.fillStyle = degradado;
   g.fillRect(0, 0, lado, lado);
@@ -1154,12 +2004,12 @@ function crearVineta() {
   vineta.frustumCulled = false;
   vineta.visible = false;
   camara.add(vineta);
-  escena.add(camara);                              // lo que cuelga de la cámara solo se dibuja si la cámara está en la escena
+  escena.add(camara);                              // what hangs from the camera is only drawn if the camera is in the scene
 }
 
 function actualizarVineta(ahora) {
   const t = AJUSTES.vineta > 0 ? (ahora - vinetaDesde) / (AJUSTES.vineta * 1000) : 1;
-  const fuerza = t >= 1 ? 0 : 1 - t * t * (3 - 2 * t);       // de golpe al saltar, y se abre suave
+  const fuerza = t >= 1 ? 0 : 1 - t * t * (3 - 2 * t);       // at once on the jump, then it opens gently
   vineta.visible = fuerza > 0.004;
   vineta.material.opacity = fuerza;
 }
@@ -1176,12 +2026,12 @@ function colocar(cabeza, orientacion) {
 }
 
 
-// ─── 6. Cuadro a cuadro ─────────────────────────────────────────────
-// Cada tarjeta lleva su propio giro. Da media vuelta la que tienes al centro de la mirada, con el
-// gatillo o, en la vista previa, con un toque. Si no miras ninguna, gira la de en medio.
+// ─── 6. Frame by frame ──────────────────────────────────────────────
+// Each card has its own flip. The one at the centre of your view turns half a turn, with the
+// trigger or, in the preview, with a tap. If you are not looking at any, the middle one flips.
 const giro = { cuenta: 0 };
 const volteables = [];      // { grupo, base, desde, hasta, actual, inicio }
-const DURACION_GIRO = 700;  // milisegundos
+const DURACION_GIRO = 700;  // milliseconds
 const ultimaMirada = { origen: [0, ALTURA_2D, 0], frente: [0, 0, -1] };
 
 function hacerVolteable(grupo) {
@@ -1208,15 +2058,15 @@ function actualizarGiro(ahora) {
   }
 }
 
-// Telemetría: cuadros por segundo, el cuadro más largo y cuántos se perdieron, en ventanas de un
-// segundo. Un cuadro que tarda el doble de lo esperado cuenta como uno perdido; el triple, dos.
+// Telemetry: frames per second, the longest frame and how many were dropped, in one-second windows.
+// A frame that takes twice as long as expected counts as one dropped frame; three times, as two.
 const tele = { desde: performance.now(), n: 0, peor: 0, caidos: 0, tipico: 0, cps: 0, texto: '' };
 
 function medirCuadro(dtMs, ahora) {
   tele.n++;
   if (dtMs > tele.peor) tele.peor = dtMs;
-  const esperado = sesion?.tasa ? 1000 / sesion.tasa : tele.tipico;   // el visor dice su ritmo; si no, el de la ventana anterior
-  if (esperado > 0 && !(sesion && sesion.cuadros === 0)) {            // la pausa al entrar al visor no cuenta
+  const esperado = sesion?.tasa ? 1000 / sesion.tasa : tele.tipico;   // the headset states its rate; failing that, the rate of the previous window
+  if (esperado > 0 && !(sesion && sesion.cuadros === 0)) {            // the pause on entering the headset does not count
     const perdidos = Math.max(0, Math.round(dtMs / esperado) - 1);
     tele.caidos += perdidos;
     if (sesion) sesion.caidos += perdidos;
@@ -1230,7 +2080,7 @@ function medirCuadro(dtMs, ahora) {
 }
 
 function exposicionFija() {
-  return !AJUSTES.auto || Boolean(sesion?.passthrough);   // en passthrough no hay fondo HDR que medir
+  return !AJUSTES.auto || Boolean(sesion?.passthrough);   // in passthrough there is no HDR background to meter
 }
 
 function actualizarExposicion(dt, frente) {
@@ -1242,7 +2092,7 @@ function actualizarExposicion(dt, frente) {
     ev = saltarAdaptacion ? evMeta : adaptar(ev, evMeta, dt, AJUSTES);
     saltarAdaptacion = false;
   }
-  renderer.toneMappingExposure = Math.pow(2, ev);  // un solo número para fondo y geometría
+  renderer.toneMappingExposure = Math.pow(2, ev);  // one number for background and geometry
   if (sesion && !sesion.passthrough) {
     const delta = ev - evRef - AJUSTES.comp;
     sesion.evMin = Math.min(sesion.evMin, delta);
@@ -1250,7 +2100,7 @@ function actualizarExposicion(dt, frente) {
   }
 }
 
-// Enfoque: a qué distancia está lo que miras, con qué pupila, y cuánto se desenfoca cada cosa.
+// Focus: how far away the thing you look at is, with what pupil, and how much each thing blurs.
 function actualizarEnfoque(dt, cabeza, frente) {
   if (focoFallo) { apagarFoco(focoFallo); focoFallo = null; }
   if (!focoActivo) return;
@@ -1259,7 +2109,7 @@ function actualizarEnfoque(dt, cabeza, frente) {
   dioptriasMeta = dioptriasDeLaMirada(objetivos, origen, frente);
   dioptrias = saltarFoco ? dioptriasMeta : adaptarFoco(dioptrias, dioptriasMeta, dt, AJUSTES.tfoco);
   saltarFoco = false;
-  // El iris es el mismo de la exposición: con mucha luz se cierra y todo sale más nítido.
+  // The iris is the same one as for exposure: in bright light it closes and everything gets sharper.
   pupilaM = pupila(AJUSTES.apertura, AJUSTES.iris, exposicionFija() ? 0 : ev - evRef - AJUSTES.comp);
   focoComun.uDioptrias.value = dioptrias;
   focoComun.uApertura.value = pupilaM;
@@ -1267,9 +2117,10 @@ function actualizarEnfoque(dt, cabeza, frente) {
     const m = margenDePanel(p.objetivo, origen, pupilaM, dioptrias);
     p.uMargen.value.set(m[0], m[1]);
   }
-  // El fondo está en el infinito. Solo se desenfoca cuando haría falta más borrosidad de la que
-  // el entorno ya trae por su resolución (medio texel). Hay un umbral para entrar y otro, más bajo,
-  // para salir: así no parpadea, y al enfocar a 2 m con la pupila media el fondo queda como estaba.
+  // The background is at infinity. It is only blurred when more blur is needed than the environment
+  // already has because of its resolution (half a texel). There is one threshold to start and another,
+  // lower, to stop: that way it does not flicker, and focusing at 2 m with the average pupil leaves
+  // the background as it was.
   const sigma = circuloDeConfusion(pupilaM, dioptrias, Infinity) / 4;
   const umbral = Math.PI / entorno.ancho;
   fondoBorroso = sigma > umbral * (fondoBorroso ? 1.25 : 1.6);
@@ -1279,7 +2130,7 @@ function actualizarEnfoque(dt, cabeza, frente) {
 function actualizarMarca(cabeza) {
   marca.visible = Boolean(AJUSTES.marca) && !sesion?.passthrough;
   if (!marca.visible) return;
-  const k = rejilla.brillante, lejos = 30;        // se mueve con tu cabeza, como si estuviera en el infinito
+  const k = rejilla.brillante, lejos = 30;        // it moves with your head, as if it were at infinity
   marca.position.set(cabeza.x + rejilla.dx[k] * lejos, cabeza.y + rejilla.dy[k] * lejos, cabeza.z + rejilla.dz[k] * lejos);
   marca.lookAt(cabeza.x, cabeza.y, cabeza.z);
 }
@@ -1300,35 +2151,320 @@ function pintarHud() {
   texturaHud.needsUpdate = true;
 }
 
-// Dentro del visor, la palanca de cualquier control mueve la vista por saltos, que marea menos que
-// un movimiento continuo: a los lados gira, y hacia adelante o hacia atrás avanza o retrocede hacia
-// donde mira tu cabeza. La escena no se toca: cambia el espacio de referencia, así que el fondo, las
-// tarjetas, la medición y el foco se mueven juntos. El salto se ve a partir del cuadro siguiente.
-function girarVista(frame, espacio, cabeza, orientacion) {
-  if ((!AJUSTES.giro && !AJUSTES.paso) || sesion.sinGiro) return;
-  let x = 0, y = 0;
-  for (const fuente of frame.session?.inputSources ?? []) {
-    const ejes = fuente.gamepad?.axes;
-    if (ejes && ejes.length >= 2) sesion.palanca.vista = true;
-    const vx = ejeDePalanca(ejes), vy = ejeVerticalDePalanca(ejes);
-    if (Math.abs(vx) > Math.abs(x)) x = vx;
-    if (Math.abs(vy) > Math.abs(y)) y = vy;
-  }
-  // Manda el eje que más se empuja: o giras o avanzas, nunca las dos cosas en el mismo empujón.
-  const ladea = Math.abs(x) >= Math.abs(y);
-  const paso = AJUSTES.giro ? pasoDePalanca(sesion.palanca, ladea ? x : 0) : 0;
-  const avance = AJUSTES.paso ? -pasoDePalanca(sesion.palancaY, ladea ? 0 : y) : 0;   // hacia adelante la palanca da negativos
-  if (!paso && !avance) return;
+// Moving around inside the headset, as with a drone. With both controllers: the left stick goes up
+// and down, and snap-turns when pushed sideways; the right one moves you towards where your head is
+// looking. A tap gives a hop, and holding it moves you continuously. The scene is not touched: what
+// changes is the reference space, so the background, the cards, the metering and the focus all move
+// together. What moves in one frame shows from the next one on.
+let pisoDesde = -Infinity;
+
+function moverVista(frame, espacio, cabeza, orientacion, ahora, dt) {
+  if (sesion.sinGiro) return;
+  const palancas = repartirPalancas(frame.session?.inputSources ?? []);
+  if (palancas.visto) sesion.palanca.vista = true;
+  const m = movimientoDelCuadro({ giro: sesion.palanca, sube: sesion.palancaY, mueve: sesion.palancaM },
+    palancas, rumboHorizontal(frenteDe(orientacion)), ahora / 1000, dt, AJUSTES);
+  const metros = Math.hypot(m.d[0], m.d[1], m.d[2]);
+  if (!m.grados && !metros) return;
   try {
-    const origen = paso ? origenParaGirar(cabeza, paso * AJUSTES.giro) : origenParaAvanzar(frenteDe(orientacion), avance * AJUSTES.paso);
-    if (!origen) return;                           // mirando derecho hacia arriba o hacia abajo no hay hacia dónde avanzar
-    renderer.xr.setReferenceSpace(espacio.getOffsetReferenceSpace(new XRRigidTransform(origen.posicion, origen.orientacion)));
-    if (paso) sesion.vueltas++; else sesion.saltos++;
-    vinetaDesde = performance.now();
+    let nuevo = espacio, pivote = cabeza;
+    // Moving you means moving the origin the opposite way, as with the turn. The move goes first,
+    // along the axes you have right now; the turn then pivots on where your head ends up.
+    if (metros) {
+      nuevo = nuevo.getOffsetReferenceSpace(new XRRigidTransform({ x: -m.d[0], y: -m.d[1], z: -m.d[2], w: 1 }, { x: 0, y: 0, z: 0, w: 1 }));
+      pivote = { x: cabeza.x + m.d[0], y: cabeza.y + m.d[1], z: cabeza.z + m.d[2] };
+    }
+    if (m.grados) {
+      const origen = origenParaGirar(pivote, m.grados);
+      nuevo = nuevo.getOffsetReferenceSpace(new XRRigidTransform(origen.posicion, origen.orientacion));
+    }
+    renderer.xr.setReferenceSpace(nuevo);
+    if (m.grados) sesion.vueltas++;
+    sesion.saltos += m.saltos;
+    sesion.metros += metros;
+    sesion.movida = true;
+    // Vignette: at once on hops and turns; on a run it stays on, a little more open.
+    if (m.grados || m.saltos) vinetaDesde = ahora;
+    else vinetaDesde = Math.max(vinetaDesde, ahora - 0.236 * AJUSTES.vineta * 1000);
+    pisoDesde = ahora;
   } catch (err) {
-    sesion.sinGiro = true;                         // que no lo intente otra vez en cada cuadro
-    anotar(`${paso ? 'El giro' : 'El salto'} con la palanca no funcionó: ${err.name} · ${err.message}`, 'error');
+    sesion.sinGiro = true;                         // do not try again on every frame
+    anotar(`Moverse con la palanca no funcionó: ${err.name} · ${err.message}`, 'error');
   }
+}
+
+// Everything back in front of you, at your height: whatever you moved and turned is undone, and the
+// cards are placed again from where your head is now. A or X do it. So does the headset's own
+// recentre (holding the Meta button), which by itself does not correct the height.
+function recentrar(porElVisor) {
+  if (!sesion) return;
+  try { renderer.xr.setReferenceSpace(null); } catch { /* there was no custom space to drop */ }
+  sesion.colocada = false;                         // the next frame places the cards again
+  sesion.movida = false;
+  if (porElVisor) sesion.recentrados++; else sesion.regresos++;
+  vinetaDesde = performance.now();
+}
+
+function alRecentrar() {
+  if (!sesion) return;
+  recentrar(true);
+  anotar('El visor se recentró: todo vuelve a quedar frente a ti');
+}
+
+// A short buzz in the controller, where it has one.
+function pulso(fuente, fuerza, ms) {
+  try { fuente?.gamepad?.hapticActuators?.[0]?.pulse?.(fuerza, ms)?.catch?.(() => {}); } catch { /* no haptics here */ }
+}
+
+const nuevaMano = () => ({
+  gatillo: false, agarre: false, crear: false, inicio: false, usoGatillo: false,
+  cosa: null, dist: 0, desfase: [0, 0, 0], deEspaldas: false,      // the thing being carried
+  cable: null,                                                       // { desde, dist } while pulling a cable
+  tecla: null, sobreTabla: false, titulo: null, tituloAlReves: false, sobrePanel: false,   // what the ray is on
+});
+
+// Lets go of whatever a controller was doing: the thing it carried and the cable it was pulling.
+function soltarMano(mano) {
+  if (mano.cosa) {
+    if (mano.cosa.grupo) quitarAviso(mano.cosa);
+    mano.cosa.tomada = false;
+    mano.cosa = null;
+  }
+  if (mano.cable) {
+    mano.cable.desde.jalando = false;
+    if (puertos.includes(mano.cable.desde)) pintarPuerto(mano.cable.desde);
+    mano.cable = null;
+    manoConCable = null;
+    quitarCableSuelto();
+  }
+  mano.tecla = null; mano.sobreTabla = false; mano.titulo = null; mano.sobrePanel = false;
+}
+
+// The controllers, once per frame: a ray to point with, the grip to take and carry shapes and
+// panels, the trigger on a connector to pull a cable, B or Y to create and A or X to recentre.
+// All the pointing maths is done in the frame of the cards (the «ancla»), where shapes, panels and
+// cables live. Returns true if this frame recentred the view.
+function atenderControles(frame, espacio, cabeza) {
+  if (!AJUSTES.acciones || sesion.sinManos) return false;
+  let recentro = false, usados = 0;
+  try {
+    const marco = { x: ancla.position.x, y: ancla.position.y, z: ancla.position.z, giroY: ancla.rotation.y };
+    const sinMover = { x: 0, y: 0, z: 0, giroY: marco.giroY };
+    const cabezaL = alAncla(marco, [cabeza.x, cabeza.y, cabeza.z]);
+    const centros = figuras.map((f) => [f.malla.position.x, f.malla.position.y, f.malla.position.z]);
+    const lugares = puertos.map(lugarDePuerto);
+    const bocas = lugares.map((l) => l.c);
+    const marcos = panelesProyecto.map((p) => ({ x: p.grupo.position.x, y: p.grupo.position.y, z: p.grupo.position.z, giroY: p.grupo.rotation.y }));
+    const caras = marcos.map((m) => rectanguloDePanel(m, { mx: PANEL.ancho / 2, my: PANEL.alto / 2 }));
+    const tabla = teclado?.panel ? rectanguloDePanel(marcos[panelesProyecto.indexOf(teclado.panel)], {
+      y: teclado.grupo.position.y, z: teclado.grupo.position.z, mx: teclado.ancho / 2, my: teclado.alto / 2, alReves: teclado.alReves,
+    }) : null;
+    const senalados = new Set(), vistas = new Set();
+    let teclaVista = null;
+
+    for (const fuente of frame.session?.inputSources ?? []) {
+      const g = fuente.gamepad, rayo = rayos[usados];
+      if (!g || !fuente.targetRaySpace || !rayo) continue;
+      const pose = frame.getPose(fuente.targetRaySpace, espacio);
+      if (!pose) continue;
+      usados++;
+      vistas.add(fuente);
+      let mano = manos.get(fuente);
+      if (!mano) manos.set(fuente, (mano = nuevaMano()));
+      const o = pose.transform.position, q = pose.transform.orientation;
+      const enMundo = [o.x, o.y, o.z], rumbo = frenteDe(q);
+      const origen = alAncla(marco, enMundo), dir = alAncla(sinMover, rumbo);   // from here on, in the frame of the cards
+      const punta = (t) => [origen[0] + dir[0] * t, origen[1] + dir[1] * t, origen[2] + dir[2] * t];
+      const boton = (i) => Boolean(g.buttons?.[i]?.pressed);
+      const gatillo = boton(0), agarre = boton(1), inicio = boton(4), crear = boton(5);
+      let largo = 3;                                // how long the ray is drawn
+
+      // 1. What the ray is on. The keyboard hides whatever is behind it; after it come the
+      //    connectors, and then the nearest of shapes and panels.
+      const enTabla = tabla ? puntoEnRectangulo(origen, dir, tabla) : null;
+      const puerto = enTabla ? { i: -1, t: Infinity } : apuntado(bocas, origen, dir, PANEL.puerto * 0.8, 1.3);
+      const figura = enTabla ? { i: -1, t: Infinity } : apuntado(centros, origen, dir, RADIO_FIGURA * 1.3);
+      let cara = null, cual = -1;
+      if (!enTabla) caras.forEach((r, i) => { const h = puntoEnRectangulo(origen, dir, r); if (h && (!cara || h.t < cara.t)) { cara = h; cual = i; } });
+      mano.tecla = enTabla ? teclaEn(teclado.teclas, enTabla.x, enTabla.y) : null;
+      mano.sobreTabla = Boolean(enTabla);
+      mano.sobrePanel = Boolean(cara) || puerto.i >= 0;
+      if (enTabla) { largo = enTabla.t; teclaVista = mano.tecla ?? teclaVista; }
+
+      // 2. Cables. The trigger on a connector pulls a cable out of it; letting go over a free
+      //    connector of another panel plugs it in. Pulling a connector that was plugged unplugs it.
+      if (gatillo && !mano.gatillo) {
+        mano.usoGatillo = false;
+        if (puerto.i >= 0 && !mano.cosa && !manoConCable) {
+          const p = puertos[puerto.i];
+          if (p.enlace) { quitarEnlace(p.enlace); sesion.cablesQuitados++; marcarCambio(); }
+          p.jalando = true;
+          pintarPuerto(p);
+          mano.cable = { desde: p, dist: puerto.t };
+          manoConCable = mano;
+          mano.usoGatillo = true;                   // this pull of the trigger is not a click on anything else
+          pulso(fuente, 0.5, 30);
+        }
+      }
+      if (mano.cable) {
+        const desde = mano.cable.desde, k = puertos.indexOf(desde);
+        const p = puerto.i >= 0 ? puertos[puerto.i] : null;
+        const destino = p && p.panel !== desde.panel && !p.enlace && !p.jalando ? p : null;
+        if (k < 0) {                                // its panel was deleted meanwhile
+          soltarMano(mano);
+        } else if (gatillo) {                       // pulling: the cable follows the ray and snaps to a free connector
+          ponerCableSuelto(lugares[k], destino ? lugares[puerto.i] : { c: punta(mano.cable.dist), n: [-dir[0], -dir[1], -dir[2]] });
+          largo = destino ? puerto.t : mano.cable.dist;
+          if (destino) senalados.add(destino);
+        } else {                                    // let go: plug it in, or put it away
+          desde.jalando = false;
+          if (destino) { crearEnlace(desde, destino); sesion.cablesPuestos++; marcarCambio(); pulso(fuente, 0.9, 60); }
+          else pintarPuerto(desde);
+          quitarCableSuelto();
+          mano.cable = null;
+          manoConCable = null;
+        }
+      } else if (puerto.i >= 0 && !mano.cosa) {
+        senalados.add(puertos[puerto.i]);
+        largo = puerto.t;
+      }
+
+      // 3. Grab. The grip takes the shape or the panel under the ray and carries it until you let go.
+      if (mano.cosa && !figuras.includes(mano.cosa) && !panelesProyecto.includes(mano.cosa)) mano.cosa = null;   // deleted meanwhile
+      let cosa = null, centro = null, tCosa = Infinity;
+      if (!mano.cosa && !mano.cable && !enTabla && puerto.i < 0) {
+        if (figura.i >= 0) { cosa = figuras[figura.i]; centro = centros[figura.i]; tCosa = figura.t; }
+        if (cara && cara.t < tCosa) { cosa = panelesProyecto[cual]; centro = caras[cual].c; tCosa = cara.t; }
+        if (cosa?.tomada) cosa = null;              // the other hand has it
+      }
+      // The trigger on a panel's title strip edits the title.
+      mano.titulo = cosa && cosa === panelesProyecto[cual] && cara.y > PANEL.alto / 2 - PANEL.franja ? cosa : null;
+      mano.tituloAlReves = Boolean(mano.titulo) && detrasDePanel(marcos[cual], cabezaL);
+      if (agarre && !mano.agarre && cosa) {         // take it
+        mano.cosa = cosa;
+        cosa.tomada = true;
+        mano.dist = (centro[0] - origen[0]) * dir[0] + (centro[1] - origen[1]) * dir[1] + (centro[2] - origen[2]) * dir[2];
+        const a = punta(mano.dist);
+        mano.desfase = [centro[0] - a[0], centro[1] - a[1], centro[2] - a[2]];
+        mano.deEspaldas = Boolean(cosa.grupo) && detrasDePanel(marcos[cual], cabezaL);
+        pulso(fuente, 0.6, 40);
+      } else if (!agarre && mano.cosa) {            // let go
+        if (mano.cosa.grupo) quitarAviso(mano.cosa);
+        mano.cosa.tomada = false;
+        mano.cosa = null;
+        marcarCambio();
+      }
+      if (mano.cosa) {                              // carry it with the tip of the ray
+        const a = punta(mano.dist), lugar = [a[0] + mano.desfase[0], a[1] + mano.desfase[1], a[2] + mano.desfase[2]];
+        (mano.cosa.malla ?? mano.cosa.grupo).position.set(lugar[0], lugar[1], lugar[2]);
+        // A panel keeps turning to face you while you carry it, with the same side it showed you when you took it.
+        if (mano.cosa.grupo) mano.cosa.grupo.rotation.set(0, giroParaVer(lugar, cabezaL) + (mano.deEspaldas ? Math.PI : 0), 0);
+        largo = Math.max(mano.dist, 0.05);
+        senalados.add(mano.cosa);
+      } else if (cosa) {
+        largo = Math.max(tCosa, 0.05);
+        senalados.add(cosa);
+      }
+
+      // 4. Buttons. B makes a shape and Y makes a panel, in front of the controller; A or X recentre.
+      if (crear && !mano.crear) {
+        if (fuente.handedness === 'left') {
+          const panel = crearPanelProyecto(`PROYECTO ${letraDePanel(panelesProyecto.length)}`);
+          if (panel) {
+            const a = punta(1.2);
+            panel.grupo.position.set(a[0], a[1], a[2]);
+            panel.grupo.rotation.set(0, giroParaVer(a, cabezaL), 0);          // facing you
+            sesion.creadas++;
+            marcarCambio();
+            pintarTablero();
+            pulso(fuente, 0.6, 40);
+          }
+        } else if (crearFigura(siguienteFigura, punta(0.6))) {
+          siguienteFigura = (siguienteFigura + 1) % FIGURAS.length;
+          sesion.creadas++;
+          marcarCambio();
+          pulso(fuente, 0.6, 40);
+        }
+      }
+      if (inicio && !mano.inicio) { recentrar(false); recentro = true; }
+      mano.gatillo = gatillo; mano.agarre = agarre; mano.crear = crear; mano.inicio = inicio;
+
+      // The ray itself is drawn in the world, like the controller.
+      rayo.position.set(enMundo[0] + rumbo[0] * largo / 2, enMundo[1] + rumbo[1] * largo / 2, enMundo[2] + rumbo[2] * largo / 2);
+      rayo.quaternion.set(q.x, q.y, q.z, q.w);
+      rayo.scale.set(1, 1, largo);
+      rayo.visible = true;
+    }
+
+    // A controller that went away (asleep, out of sight) lets go of what it had.
+    for (const [fuente, mano] of manos) if (!vistas.has(fuente)) { soltarMano(mano); manos.delete(fuente); }
+    // What you point at grows a little.
+    for (const f of figuras) { const s = senalados.has(f) ? 1.12 : 1; f.malla.scale.set(s, s, s); }
+    for (const p of puertos) { const s = senalados.has(p) ? 1.5 : 1; p.malla.scale.set(s, s, 1); }
+    if (teclado?.panel) {
+      teclado.resalte.visible = Boolean(teclaVista);
+      if (teclaVista) {
+        teclado.resalte.position.set(teclaVista.x, teclaVista.y, 0.002);
+        teclado.resalte.scale.set(teclaVista.w, teclaVista.h, 1);
+      }
+      if (performance.now() - teclado.uso > 120000) cerrarTeclado();        // two minutes without a key: it puts itself away
+    }
+    for (const p of panelesProyecto) if (p.avisoHasta && performance.now() > p.avisoHasta) quitarAviso(p);   // the delete warning lasts 3 s
+    if (panelesProyecto.some((p) => p.tomada)) actualizarEnlaces();          // cables only change while a panel is being carried
+    sesion.fallasDeManos = 0;
+  } catch (err) {
+    // One bad frame is forgiven. Five in a row switch the controller actions off for this session,
+    // so that a fault does not repeat itself on every frame.
+    if (!sesion.avisoDeManos) { sesion.avisoDeManos = true; anotar(`Los controles fallaron en un cuadro: ${err.name} · ${err.message}`, 'aviso'); }
+    if (++sesion.fallasDeManos >= 5) {
+      sesion.sinManos = true;
+      for (const mano of manos.values()) soltarMano(mano);
+      anotar(`Las acciones de los controles se apagan en esta sesión: fallaron cinco cuadros seguidos (${err.name})`, 'error');
+      usados = 0;
+    }
+  }
+  for (let i = usados; i < rayos.length; i++) rayos[i].visible = false;
+  return recentro;
+}
+
+// The trigger (the session's `select` event, which fires when you release it). In this order: a cable
+// was just handled; a key of the keyboard; the thing you are carrying (it is deleted: a shape at
+// once, a panel after asking, because a panel is work and gripping hard can pull the trigger by
+// accident); the title of a panel (it opens the keyboard). Otherwise it flips the card you are
+// looking at, unless the ray is on a project panel.
+function alGatillo(evento) {
+  const fuente = evento?.inputSource, mano = fuente ? manos.get(fuente) : null;
+  if (mano?.usoGatillo) { mano.usoGatillo = false; return; }
+  if (mano?.tecla) { teclear(mano.tecla.id); pulso(fuente, 0.4, 20); return; }
+  if (mano?.sobreTabla) return;                    // between two keys
+  if (mano?.cosa) {
+    const cosa = mano.cosa;
+    if (cosa.grupo && !(cosa.avisoHasta > performance.now())) {   // a panel: warn now, delete if the trigger comes again within 3 s
+      cosa.avisoHasta = performance.now() + 3000;
+      redibujarPanel(cosa);
+      pulso(fuente, 0.8, 50);
+      return;
+    }
+    cosa.tomada = false;
+    mano.cosa = null;
+    if (cosa.grupo) { borrarPanelProyecto(cosa); pintarTablero(); } else borrarFigura(cosa);
+    if (sesion) sesion.borradas++;
+    marcarCambio();
+    pulso(fuente, 0.8, 50);
+    return;
+  }
+  if (mano?.titulo && panelesProyecto.includes(mano.titulo)) { abrirTeclado(mano.titulo, mano.tituloAlReves); pulso(fuente, 0.4, 20); return; }
+  if (mano?.sobrePanel) return;
+  girarTarjeta();
+}
+
+function actualizarPiso(ahora, cabeza) {
+  const t = (ahora - pisoDesde) / 1000;
+  const fuerza = !sesion || !AJUSTES.piso ? 0 : t < 0.8 ? 1 : Math.max(0, 1 - (t - 0.8) / 0.6);
+  piso.visible = fuerza > 0.004;
+  if (!piso.visible) return;
+  piso.material.opacity = 0.45 * fuerza;
+  piso.position.set(Math.round(cabeza.x), sesion.alturaPiso, Math.round(cabeza.z));   // it follows you a metre at a time: it seems endless
 }
 
 let ultimoCuadro = performance.now(), ultimoHud = -Infinity;
@@ -1339,7 +2475,7 @@ function cuadro(_tiempo, frame) {
   const dt = Math.min((ahora - ultimoCuadro) / 1000, 0.1);
   ultimoCuadro = ahora;
 
-  // La cabeza: la del visor si hay sesión; si no, la cámara de la vista previa.
+  // The head: the headset's if there is a session; otherwise, the preview camera.
   let cabeza = camara.position, orientacion = camara.quaternion;
   if (sesion && frame) {
     sesion.cuadros++;
@@ -1348,13 +2484,15 @@ function cuadro(_tiempo, frame) {
     if (pose) {
       cabeza = pose.transform.position;
       orientacion = pose.transform.orientation;
-      if (!sesion.colocada) {                      // primera posición válida: la tarjeta aparece frente a ti
+      if (!sesion.colocada) {                      // first valid pose: the card appears in front of you
         colocar(cabeza, orientacion);
         sesion.colocada = true;
+        sesion.movida = false;
+        sesion.alturaPiso = sesion.espacio === 'local-floor' ? 0 : cabeza.y - 1.5;   // with no floor from the headset, it is assumed a metre and a half below your head
         saltarAdaptacion = true;
         saltarFoco = true;
       }
-      girarVista(frame, espacio, cabeza, orientacion);
+      if (!atenderControles(frame, espacio, cabeza)) moverVista(frame, espacio, cabeza, orientacion, ahora, dt);
     }
   }
 
@@ -1366,13 +2504,15 @@ function cuadro(_tiempo, frame) {
   actualizarEnfoque(dt, cabeza, frente);
   actualizarMarca(cabeza);
   actualizarVineta(ahora);
+  actualizarPiso(ahora, cabeza);
+  if (cambioPendiente && ahora - ultimoGuardado > 1000) guardarTablero();
   if (ahora - ultimoHud > 250) { ultimoHud = ahora; pintarHud(); }
 
   renderer.render(escena, camara);
 }
 
 function ajustarTamano() {
-  if (renderer.xr.isPresenting) return;            // dentro del visor, el tamaño lo pone el visor
+  if (renderer.xr.isPresenting) return;            // inside the headset, the headset sets the size
   const ancho = $('marco').clientWidth, alto = $('marco').clientHeight;
   if (!ancho || !alto) return;
   renderer.setSize(ancho, alto, false);
@@ -1380,7 +2520,7 @@ function ajustarTamano() {
   camara.updateProjectionMatrix();
 }
 
-// Vista previa: arrastrar para mirar, tocar para girar la tarjeta.
+// Preview: drag to look around, tap to flip the card.
 const mirada = { giro: 0, cabeceo: 0 };
 function conectarPuntero() {
   const lienzo = $('lienzo');
@@ -1406,23 +2546,23 @@ function conectarPuntero() {
 }
 
 
-// ─── 7. Sesión inmersiva ────────────────────────────────────────────
-let sesion = null;         // datos de la sesión en curso
+// ─── 7. Immersive session ───────────────────────────────────────────
+let sesion = null;         // data about the session in progress
 let entrando = false;
 let listo = false;
 let soporte = { vr: false, ar: false };
 
-// Se pide lo mismo con los botones de la página que con el de la barra de direcciones.
+// The page's buttons and the address-bar button ask for the same thing.
 const OPCIONES_SESION = { optionalFeatures: ['local-floor', 'layers'] };
 
-// ¿La página está metida dentro de otra (un marco, la vista previa de un chat)? Ahí el navegador
-// puede decir que el visor soporta VR y aun así negarse a iniciar la sesión.
+// Is the page sitting inside another one (a frame, a chat preview)? There the browser may say the
+// headset supports VR and still refuse to start the session.
 let incrustada = false;
 try { incrustada = window.self !== window.top; } catch { incrustada = true; }
 
 const nombreModo = (modo) => (modo === 'immersive-ar' ? 'passthrough' : 'VR');
 
-// El navegador casi nunca dice por qué rechazó una sesión. Esto traduce lo poco que dice.
+// The browser hardly ever says why it rejected a session. This spells out the little it does say.
 function pistaDeRechazo(err) {
   if (err.name !== 'NotSupportedError' && err.name !== 'SecurityError') return '';
   return incrustada
@@ -1456,7 +2596,7 @@ function ponerBotones() {
   $('estado-botones').textContent = !listo ? ''
     : !(soporte.vr || soporte.ar) ? 'Este navegador no puede entrar a modo inmersivo. Abre la página en el navegador del visor.'
     : incrustada ? 'Esta página está dentro de otra (una vista previa). Desde aquí el navegador puede negarse a entrar: ábrela con su propia dirección.'
-    : 'Dentro del visor: la palanca a los lados gira la vista, y hacia adelante o hacia atrás te mueve por saltos. El gatillo voltea la tarjeta. Para salir: botón Meta.';
+    : 'Dentro del visor: palanca derecha para moverte; izquierda para subir, bajar y girar. Agarre para tomar figuras y paneles; gatillo en un conector para sacar un cable y en un título para editarlo; B y Y para crear; A o X trae todo frente a ti. Para salir: botón Meta.';
 }
 
 async function entrar(modo) {
@@ -1477,13 +2617,13 @@ async function entrar(modo) {
   await iniciarSesion(modo, xr);
 }
 
-// Arranca una sesión que el navegador ya concedió, venga del botón de la página o del de la barra.
+// Starts a session the browser has already granted, whether it came from the page's button or the address bar's.
 async function iniciarSesion(modo, xr) {
   entrando = true;
   ponerBotones();
   try {
-    // ¿El visor da un espacio con origen en el piso? Si no, se usa el básico; la tarjeta se coloca
-    // respecto a tu cabeza, así que funciona con cualquiera de los dos.
+    // Does the headset give a space with its origin on the floor? If not, the basic one is used; the
+    // card is placed relative to your head, so it works with either.
     let espacio = 'local-floor';
     try { await xr.requestReferenceSpace('local-floor'); } catch { espacio = 'local'; }
     renderer.xr.setReferenceSpaceType(espacio);
@@ -1493,35 +2633,38 @@ async function iniciarSesion(modo, xr) {
       modo, passthrough, espacio, mezcla: xr.environmentBlendMode ?? 'sin dato',
       inicio: performance.now(), cuadros: 0, colocada: false, girosAlEntrar: giro.cuenta,
       evMin: Infinity, evMax: -Infinity,
-      vueltas: 0, saltos: 0, sinGiro: false, palanca: { armada: true, vista: false }, palancaY: { armada: true },   // moverse con la palanca
-      tasa: Number.isFinite(xr.frameRate) && xr.frameRate > 0 ? xr.frameRate : null, caidos: 0,  // telemetría
+      vueltas: 0, saltos: 0, metros: 0, regresos: 0, recentrados: 0, movida: false, sinGiro: false, alturaPiso: 0,   // moving around
+      palanca: { armada: true, vista: false, ultimo: 0 }, palancaY: { armada: true, desde: 0 }, palancaM: { armada: true, desde: 0 },
+      creadas: 0, borradas: 0, cablesPuestos: 0, cablesQuitados: 0, sinManos: false, fallasDeManos: 0, avisoDeManos: false,   // shapes, panels and cables
+      tasa: Number.isFinite(xr.frameRate) && xr.frameRate > 0 ? xr.frameRate : null, caidos: 0,  // telemetry
     };
-    escena.background = passthrough ? null : entorno.textura;  // en passthrough el fondo es tu cuarto
-    xr.addEventListener('select', girarTarjeta);               // gatillo
-    xr.addEventListener('end', () => setTimeout(() => { if (sesion) alTerminar(); }, 0));  // red de seguridad
+    escena.background = passthrough ? null : entorno.textura;  // in passthrough the background is your room
+    xr.addEventListener('select', alGatillo);                  // trigger
+    xr.addEventListener('end', () => setTimeout(() => { if (sesion) alTerminar(); }, 0));  // safety net
     await renderer.xr.setSession(xr);
+    renderer.xr.getReferenceSpace()?.addEventListener?.('reset', alRecentrar);   // the headset recentred
     anotar(`Sesión abierta: ${nombreModo(modo)}, espacio ${espacio}`);
   } catch (err) {
     anotar(`La sesión abrió pero no arrancó: ${err.name} · ${err.message}`, 'error');
     if (sesion) sesion.fallida = true;
-    try { await xr.end(); } catch { /* ya estaba cerrada */ }
+    try { await xr.end(); } catch { /* it was already closed */ }
     if (sesion) alTerminar();
   } finally {
     entrando = false;
     ponerBotones();
-    if (!sesion) ofrecerSesion();                  // si no arrancó, que la oferta siga en pie
+    if (!sesion) ofrecerSesion();                  // if it did not start, keep the offer standing
   }
 }
 
-// El navegador del Quest puede poner su propio botón de VR en la barra de direcciones cuando la
-// página le ofrece la sesión; es lo que hace A-Frame. Solo sirve si la página tiene dirección propia.
+// The Quest browser can put its own VR button in the address bar when the page offers it the
+// session; that is what A-Frame does. It only works if the page has an address of its own.
 let ofertas = 0;
 function ofrecerSesion() {
   if (!listo || sesion || entrando || !soporte.vr || typeof navigator.xr?.offerSession !== 'function') return;
   const turno = ++ofertas;
   try {
     navigator.xr.offerSession('immersive-vr', OPCIONES_SESION).then((xr) => {
-      if (sesion || entrando) return xr.end();     // ya se había entrado por el botón de la página
+      if (sesion || entrando) return xr.end();     // it had already been entered through the page's button
       return iniciarSesion('immersive-vr', xr);
     }).catch((err) => {
       if (turno === ofertas) console.warn(`[gravimind] la oferta de sesión no prosperó: ${err?.name} · ${err?.message}`);
@@ -1548,17 +2691,29 @@ function alTerminar() {
     !AJUSTES.giro ? 'giro de vista apagado'
       : `giros de vista: ${s.vueltas}${s.vueltas || s.palanca.vista ? '' : ' (no se vio ninguna palanca)'}`,
     !AJUSTES.paso ? 'saltos apagados' : `saltos: ${s.saltos}`,
+    `recorrido: ${s.metros.toFixed(1)} m`,
+    `figuras: ${figuras.length}, paneles: ${panelesProyecto.length}, cables: ${enlaces.length} (creadas ${s.creadas}, borradas ${s.borradas})`,
   ];
-  // El giro deja puesto un espacio de referencia propio de esa sesión: que no pase a la siguiente.
-  if (s.vueltas || s.saltos) { try { renderer.xr.setReferenceSpace(null); } catch { /* three.js lo repone solo al abrir otra sesión */ } }
+  if (s.regresos || s.recentrados) partes.push(`regresos al inicio: ${s.regresos}, recentrados: ${s.recentrados}`);
+  // Moving around leaves a reference space of that session's own in place: do not carry it into the next one.
+  if (s.movida) { try { renderer.xr.setReferenceSpace(null); } catch { /* three.js puts it back by itself when another session opens */ } }
   vinetaDesde = -Infinity;
+  pisoDesde = -Infinity;
+  for (const rayo of rayos) rayo.visible = false;
+  for (const mano of manos.values()) soltarMano(mano);
+  manos.clear();
+  cerrarTeclado();
+  for (const f of figuras) f.malla.scale.set(1, 1, 1);
+  for (const q of puertos) q.malla.scale.set(1, 1, 1);
+  if (cambioPendiente) guardarTablero();
+  pintarTablero();
   if (!s.passthrough && Number.isFinite(s.evMin)) partes.push(`exposición entre ${conSigno(s.evMin)} y ${conSigno(s.evMax)} pasos`);
   $('resumen').textContent = s.fallida
     ? `${nombreModo(s.modo)}: la sesión abrió pero no arrancó. El motivo está en el registro.`
     : partes.join(' · ');
   anotar('Sesión cerrada');
 
-  // De vuelta a la vista previa.
+  // Back to the preview.
   escena.background = entorno.textura;
   mirada.giro = 0; mirada.cabeceo = 0;
   camara.position.set(0, ALTURA_2D, 0);
@@ -1571,11 +2726,11 @@ function alTerminar() {
   saltarFoco = true;
   ajustarTamano();
   ponerBotones();
-  ofrecerSesion();                                 // la oferta se gasta con cada sesión: hay que renovarla
+  ofrecerSesion();                                 // the offer is used up by each session: it has to be renewed
 }
 
 
-// ─── 8. Arranque ────────────────────────────────────────────────────
+// ─── 8. Start-up ────────────────────────────────────────────────────
 async function arrancar() {
   marcar('c-https', window.isSecureContext ? 'ok' : 'falla', window.isSecureContext ? '' : 'WebXR solo funciona con HTTPS');
   marcar('c-propia', incrustada ? 'duda' : 'ok', incrustada ? 'está dentro de otra página (una vista previa); el modo inmersivo puede no arrancar aquí' : '');
@@ -1583,7 +2738,7 @@ async function arrancar() {
 
   try {
     THREE = await import('three');
-    // En versiones más nuevas de three.js existe HDRLoader para lo mismo.
+    // Newer versions of three.js have HDRLoader for the same job.
     ({ RGBELoader } = await import('three/addons/loaders/RGBELoader.js'));
     marcar('c-three', 'ok', `versión r${THREE.REVISION}`);
   } catch (err) {
@@ -1612,14 +2767,15 @@ async function arrancar() {
   $('aviso-lienzo').textContent = 'Bajando el entorno HDR…';
   entorno = await cargarEntorno();
   crearObjetos();
+  pintarTablero();
   conectarPuntero();
   new ResizeObserver(ajustarTamano).observe($('marco'));
   ajustarTamano();
 
-  cuadro(performance.now(), null);                 // un primer cuadro aquí: three.js prepara el entorno antes de entrar al visor
+  cuadro(performance.now(), null);                 // a first frame here: three.js prepares the environment before the headset is entered
   if (focoFallo) { apagarFoco(focoFallo); focoFallo = null; }
   if (focoActivo) {
-    // Un cuadro con el fondo borroso, para que ese sombreador también quede listo desde ahora.
+    // A frame with the background blurred, so that shader is ready from now too.
     escena.backgroundBlurriness = 0.3;
     renderer.render(escena, camara);
     escena.backgroundBlurriness = 0;
@@ -1627,7 +2783,7 @@ async function arrancar() {
   } else if (!AJUSTES.foco) {
     marcar('c-foco', 'duda', 'apagado con ?foco=0');
   }
-  // Y uno con la viñeta puesta pero transparente: así su material queda listo y el primer giro no da tirón.
+  // And one with the vignette on but transparent: its material gets ready and the first turn does not stutter.
   vineta.visible = true;
   renderer.render(escena, camara);
   vineta.visible = false;
@@ -1638,19 +2794,65 @@ async function arrancar() {
   navigator.xr?.addEventListener?.('devicechange', () => revisarXR().then(ponerBotones));
   $('b-vr').addEventListener('click', () => entrar('immersive-vr'));
   $('b-ar').addEventListener('click', () => entrar('immersive-ar'));
+  // Back to the sample board. It asks twice, because it erases what this browser had saved.
+  $('b-muestra').addEventListener('click', () => {
+    const boton = $('b-muestra');
+    if (boton.dataset.seguro !== 'si') {
+      boton.dataset.seguro = 'si';
+      boton.textContent = '¿Seguro? Toca otra vez y se borra lo guardado';
+      setTimeout(() => { boton.dataset.seguro = ''; boton.textContent = 'Volver al tablero de muestra'; }, 4000);
+      return;
+    }
+    try { localStorage.removeItem(CLAVE_TABLERO); } catch { /* nothing was saved */ }
+    AJUSTES.guardar = 0;                           // so the page does not save again on its way out
+    location.reload();
+  });
+  window.addEventListener('pagehide', () => { if (cambioPendiente) guardarTablero(); });
   listo = true;
   ponerBotones();
   ofrecerSesion();
   anotar(`Listo. Entorno: ${entorno.nombre}. Luminancia media: ${rejilla.media.toPrecision(3)}.`);
 
-  // Para curiosear desde la consola del navegador.
+  // For poking around from the browser's console.
   window.gravimind = {
     ajustes: AJUSTES,
     estado: () => ({
       ev, evRef, evMeta, lumVista, entorno: entorno.nombre, sesion: sesion && { ...sesion },
       foco: focoActivo, dioptrias, dioptriasMeta, pupilaMm: pupilaM * 1000, fondoBorroso: escena.backgroundBlurriness,
       telemetria: { ...tele }, vineta: vineta.material.opacity, volteos: volteables.map((v) => v.hasta),
+      figuras: figuras.map((f) => ({ tipo: f.tipo, tomada: f.tomada, p: [f.malla.position.x, f.malla.position.y, f.malla.position.z], escala: f.malla.scale.x })),
+      paneles: panelesProyecto.map((pp, i) => ({
+        letra: letraDePanel(i), titulo: pp.titulo, tomada: pp.tomada, giro: pp.grupo.rotation.y, aviso: pp.avisoHasta > 0,
+        p: [pp.grupo.position.x, pp.grupo.position.y, pp.grupo.position.z],
+        puertos: pp.puertos.map((q) => (q.enlace ? 'conectado' : q.jalando ? 'jalando' : 'suelto') + (q.malla.geometry === geo.completo ? ':completo' : ':medio')),
+      })),
+      cables: enlaces.length, cableSuelto: Boolean(cableSuelto), clavija: clavija.visible,
+      teclado: teclado?.panel ? { panel: panelesProyecto.indexOf(teclado.panel), alReves: teclado.alReves, conSistema: teclado.conSistema, resalte: teclado.resalte.visible, teclas: teclado.teclas.length } : null,
+      rayos: rayos.map((r) => r.visible), piso: piso.material.opacity, pendiente: cambioPendiente,
+      ancla: { x: ancla.position.x, y: ancla.position.y, z: ancla.position.z, giroY: ancla.rotation.y },
     }),
+    tablero: () => estadoDelTablero(),
+    // Where the things you can point at are, in world coordinates. The tests aim the controllers with this.
+    lugares: () => {
+      const marco = { x: ancla.position.x, y: ancla.position.y, z: ancla.position.z, giroY: ancla.rotation.y };
+      const marcoDe = (pp) => ({ x: pp.grupo.position.x, y: pp.grupo.position.y, z: pp.grupo.position.z, giroY: pp.grupo.rotation.y });
+      const enRect = (r, x, y) => delAncla(marco, [r.c[0] + r.u[0] * x + r.v[0] * y, r.c[1] + r.u[1] * x + r.v[1] * y, r.c[2] + r.u[2] * x + r.v[2] * y]);
+      const tabla = teclado?.panel ? rectanguloDePanel(marcoDe(teclado.panel), {
+        y: teclado.grupo.position.y, z: teclado.grupo.position.z, mx: teclado.ancho / 2, my: teclado.alto / 2, alReves: teclado.alReves,
+      }) : null;
+      return {
+        figuras: figuras.map((f) => delAncla(marco, [f.malla.position.x, f.malla.position.y, f.malla.position.z])),
+        paneles: panelesProyecto.map((pp) => {
+          const cara = rectanguloDePanel(marcoDe(pp), { mx: PANEL.ancho / 2, my: PANEL.alto / 2 });
+          return {
+            centro: enRect(cara, 0, 0), titulo: enRect(cara, 0, PANEL.alto / 2 - PANEL.franja / 2),
+            frente: delAncla({ x: 0, y: 0, z: 0, giroY: marco.giroY }, cara.n),
+            puertos: pp.puertos.map((q) => delAncla(marco, lugarDePuerto(q).c)),
+          };
+        }),
+        teclas: tabla ? Object.fromEntries(teclado.teclas.map((t) => [t.id, enRect(tabla, t.x, t.y)])) : null,
+      };
+    },
     sombreadores: { vertice: VERTICE_PANEL, fragmento: FRAGMENTO_PANEL },
   };
 }

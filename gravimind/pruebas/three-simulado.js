@@ -11,7 +11,7 @@ export const NoToneMapping = 0, LinearToneMapping = 1, ReinhardToneMapping = 2, 
 export const RGBAFormat = 1023, HalfFloatType = 1016, FloatType = 1015, LinearFilter = 1006, NearestFilter = 1003;
 export const EquirectangularReflectionMapping = 303;
 
-const T = (window.__three = { renders: 0, lienzos: [], texturasDeDatos: [], sombreadores: [], fondosBorrosos: [], escena: null, camara: null, renderer: null, avisos: [] });
+const T = (window.__three = { renders: 0, lienzos: [], texturasDeDatos: [], sombreadores: [], fondosBorrosos: [], escena: null, camara: null, renderer: null, avisos: [], tubos: { hechos: 0, desechados: 0 } });
 
 function estricto(obj, nombre) {
   return new Proxy(obj, {
@@ -51,7 +51,7 @@ export const DataUtils = { toHalfFloat, fromHalfFloat };
 // ── objetos ──
 function vec3(x = 0, y = 0, z = 0) {
   return estricto({
-    x, y, z,
+    isVector3: true, x, y, z,
     set(a, b, c) { this.x = numero(a, 'x'); this.y = numero(b, 'y'); this.z = numero(c, 'z'); return this; },
   }, 'Vector3');
 }
@@ -109,18 +109,33 @@ function objeto3D(tipo, extra = {}) {
       }
       return this;
     },
+    remove(...hijos) {
+      for (const h of hijos) {
+        const i = this.children.indexOf(h);
+        if (i < 0) throw new Error(`[three simulado] ${tipo}.remove: ese objeto no es hijo de este`);
+        this.children.splice(i, 1); h.parent = null;
+      }
+      return this;
+    },
     lookAt(x, y, z) { numero(x, 'lookAt x'); numero(y, 'lookAt y'); numero(z, 'lookAt z'); },
     updateMatrixWorld() {},
     ...extra,
   };
-  Object.defineProperty(crudo, 'quaternion', { enumerable: true, get() { return estricto(cuaternionDe(rotation), 'Quaternion'); } });
+  let cuat = null;                                           // si alguien lo pone a mano con quaternion.set, manda sobre la rotación
+  Object.defineProperty(crudo, 'quaternion', { enumerable: true, get() {
+    const q = cuat ?? cuaternionDe(rotation);
+    return estricto({ x: q.x, y: q.y, z: q.z, w: q.w,
+      set(x, y, z, w) { cuat = { x: numero(x, 'qx'), y: numero(y, 'qy'), z: numero(z, 'qz'), w: numero(w, 'qw') }; return this; } }, 'Quaternion');
+  } });
   Object.defineProperty(crudo, 'matrixWorld', { enumerable: true, get() {
+    if (cuat) throw new Error(`[three simulado] ${tipo}.matrixWorld: no cubierto con el cuaternión puesto a mano`);
     const local = matrizLocal(crudo);
     return estricto({ elements: crudo.parent ? multiplicar(crudo.parent.matrixWorld.elements, local) : local }, 'Matrix4');
   } });
   return estricto(crudo, tipo);
 }
 
+export class Vector3 { constructor(x = 0, y = 0, z = 0) { return vec3(numero(x, 'x'), numero(y, 'y'), numero(z, 'z')); } }
 export class Group { constructor() { return objeto3D('Group'); } }
 export class Scene { constructor() { return (T.escena = objeto3D('Scene', { background: null, environment: null, backgroundBlurriness: 0 })); } }
 export class Mesh {
@@ -128,6 +143,13 @@ export class Mesh {
     if (!geometry?.isGeometry) throw new Error('[three simulado] Mesh: falta la geometría');
     if (!material?.isMaterial) throw new Error('[three simulado] Mesh: falta el material');
     return objeto3D('Mesh', { geometry, material });
+  }
+}
+export class GridHelper {
+  constructor(...a) {
+    if (a.length !== 4) throw new Error('[three simulado] GridHelper: esperaba 4 argumentos');
+    a.forEach((v) => numero(v, 'GridHelper argumento'));
+    return objeto3D('GridHelper', { args: a, material: estricto({ isMaterial: true, type: 'LineBasicMaterial', transparent: false, opacity: 1, depthWrite: true, toneMapped: false, vertexColors: true }, 'LineBasicMaterial') });
   }
 }
 export class PerspectiveCamera {
@@ -156,28 +178,60 @@ export class Color {
 const geometria = (tipo, args, cuantos) => {
   if (args.length !== cuantos) throw new Error(`[three simulado] ${tipo}: esperaba ${cuantos} argumentos`);
   args.forEach((a) => numero(a, `${tipo} argumento`));
-  return estricto({ isGeometry: true, type: tipo, args }, tipo);
+  return estricto({ isGeometry: true, type: tipo, args, desechada: false, dispose() { this.desechada = true; } }, tipo);
 };
 export class PlaneGeometry { constructor(...a) { return geometria('PlaneGeometry', a, 2); } }
 export class SphereGeometry { constructor(...a) { return geometria('SphereGeometry', a, 3); } }
 export class RingGeometry { constructor(...a) { return geometria('RingGeometry', a, 3); } }
+export class BoxGeometry { constructor(...a) { return geometria('BoxGeometry', a, 3); } }
+export class CylinderGeometry { constructor(...a) { return geometria('CylinderGeometry', a, 4); } }
+export class ConeGeometry { constructor(...a) { return geometria('ConeGeometry', a, 3); } }
+export class TetrahedronGeometry { constructor(...a) { return geometria('TetrahedronGeometry', a, 1); } }
+export class OctahedronGeometry { constructor(...a) { return geometria('OctahedronGeometry', a, 1); } }
+export class DodecahedronGeometry { constructor(...a) { return geometria('DodecahedronGeometry', a, 1); } }
+export class IcosahedronGeometry { constructor(...a) { return geometria('IcosahedronGeometry', a, 1); } }
+export class CircleGeometry {                               // (radio, segmentos) o (radio, segmentos, ángulo inicial, ángulo que abarca)
+  constructor(...a) {
+    if (a.length !== 2 && a.length !== 4) throw new Error('[three simulado] CircleGeometry: esperaba 2 o 4 argumentos');
+    return geometria('CircleGeometry', a, a.length);
+  }
+}
+export class CubicBezierCurve3 {
+  constructor(...puntos) {
+    if (puntos.length !== 4 || !puntos.every((v) => v?.isVector3 && [v.x, v.y, v.z].every(Number.isFinite))) throw new Error('[three simulado] CubicBezierCurve3: esperaba cuatro Vector3 con números finitos');
+    return estricto({ isCurve: true, type: 'CubicBezierCurve3', puntos: puntos.map((v) => [v.x, v.y, v.z]) }, 'CubicBezierCurve3');
+  }
+}
+export class TubeGeometry {
+  constructor(path, segmentos, radio, radiales, cerrado) {
+    if (!path?.isCurve) throw new Error('[three simulado] TubeGeometry: falta la curva');
+    numero(segmentos, 'TubeGeometry segmentos'); numero(radio, 'TubeGeometry radio'); numero(radiales, 'TubeGeometry radiales');
+    if (typeof cerrado !== 'boolean') throw new Error('[three simulado] TubeGeometry: «closed» debe ser booleano');
+    T.tubos.hechos++;
+    return estricto({ isGeometry: true, type: 'TubeGeometry', args: [segmentos, radio, radiales, cerrado], puntos: path.puntos, desechada: false,
+      dispose() { if (this.desechada) throw new Error('[three simulado] TubeGeometry: se desechó dos veces'); this.desechada = true; T.tubos.desechados++; } }, 'TubeGeometry');
+  }
+}
 
 export class MeshBasicMaterial {
   constructor(p = {}) {
-    soloClaves(p, ['map', 'side', 'toneMapped', 'color', 'alphaMap', 'transparent', 'opacity', 'depthTest', 'depthWrite'], 'MeshBasicMaterial');
+    soloClaves(p, ['map', 'side', 'toneMapped', 'color', 'alphaMap', 'transparent', 'opacity', 'depthTest', 'depthWrite', 'polygonOffset', 'polygonOffsetFactor', 'polygonOffsetUnits'], 'MeshBasicMaterial');
     if (p.map && !p.map.isTexture) throw new Error('[three simulado] MeshBasicMaterial.map no es una textura');
     if (p.alphaMap && !p.alphaMap.isTexture) throw new Error('[three simulado] MeshBasicMaterial.alphaMap no es una textura');
-    for (const k of ['transparent', 'depthTest', 'depthWrite']) if (k in p && typeof p[k] !== 'boolean') throw new Error(`[three simulado] MeshBasicMaterial.${k} debe ser booleano`);
+    for (const k of ['transparent', 'depthTest', 'depthWrite', 'polygonOffset']) if (k in p && typeof p[k] !== 'boolean') throw new Error(`[three simulado] MeshBasicMaterial.${k} debe ser booleano`);
     return estricto({ isMaterial: true, type: 'MeshBasicMaterial', map: p.map ?? null, alphaMap: p.alphaMap ?? null, side: p.side ?? FrontSide,
       toneMapped: p.toneMapped ?? true, color: new Color(p.color ?? 0xffffff), transparent: p.transparent ?? false,
-      opacity: numero(p.opacity ?? 1, 'opacity'), depthTest: p.depthTest ?? true, depthWrite: p.depthWrite ?? true }, 'MeshBasicMaterial');
+      opacity: numero(p.opacity ?? 1, 'opacity'), depthTest: p.depthTest ?? true, depthWrite: p.depthWrite ?? true,
+      polygonOffset: p.polygonOffset ?? false, polygonOffsetFactor: numero(p.polygonOffsetFactor ?? 0, 'polygonOffsetFactor'), polygonOffsetUnits: numero(p.polygonOffsetUnits ?? 0, 'polygonOffsetUnits'),
+      desechado: false, dispose() { this.desechado = true; } }, 'MeshBasicMaterial');
   }
 }
 export class MeshStandardMaterial {
   constructor(p = {}) {
     soloClaves(p, ['color', 'metalness', 'roughness'], 'MeshStandardMaterial');
     return estricto({ isMaterial: true, type: 'MeshStandardMaterial', color: new Color(p.color ?? 0xffffff),
-      metalness: numero(p.metalness ?? 0, 'metalness'), roughness: numero(p.roughness ?? 1, 'roughness'), toneMapped: true }, 'MeshStandardMaterial');
+      metalness: numero(p.metalness ?? 0, 'metalness'), roughness: numero(p.roughness ?? 1, 'roughness'), toneMapped: true,
+      desechado: false, dispose() { this.desechado = true; } }, 'MeshStandardMaterial');
   }
 }
 
@@ -198,7 +252,7 @@ export class CanvasTexture {
   constructor(canvas) {
     if (!(canvas instanceof HTMLCanvasElement)) throw new Error('[three simulado] CanvasTexture: no es un canvas');
     T.lienzos.push(canvas);
-    return estricto({ isTexture: true, image: canvas, colorSpace: '', anisotropy: 1, needsUpdate: false }, 'CanvasTexture');
+    return estricto({ isTexture: true, image: canvas, colorSpace: '', anisotropy: 1, needsUpdate: false, desechada: false, dispose() { this.desechada = true; } }, 'CanvasTexture');
   }
 }
 export class DataTexture {
@@ -247,6 +301,10 @@ function crearXR() {
       return { session: s, getViewerPose: (esp) => {
         if (!esp || esp.__sesion !== s) throw new Error('[three simulado] getViewerPose: ese espacio de referencia no es de esta sesión');
         return s.__pose(esp);
+      }, getPose: (rayo, esp) => {
+        if (!esp || esp.__sesion !== s) throw new Error('[three simulado] getPose: ese espacio de referencia no es de esta sesión');
+        if (!rayo?.__esRayo) throw new Error('[three simulado] getPose: eso no es el espacio del rayo de un control');
+        return s.__poseDe(rayo, esp);
       } };
     },
   };
@@ -283,6 +341,8 @@ export class WebGLRenderer {
         if (scene.backgroundBlurriness < 0 || scene.backgroundBlurriness > 1) throw new Error(`[three simulado] backgroundBlurriness fuera de 0 a 1: ${scene.backgroundBlurriness}`);
         const revisar = (o) => {                           // rotaciones y opacidades con números válidos
           numero(o.rotation.x, 'rotation.x'); numero(o.rotation.y, 'rotation.y'); numero(o.rotation.z, 'rotation.z');
+          for (const v of [o.position.x, o.position.y, o.position.z, o.scale.x, o.scale.y, o.scale.z]) if (!Number.isFinite(v)) throw new Error(`[three simulado] ${o.type}: posición o escala no finita`);
+          if (o.type === 'Mesh' && o.visible && o.geometry.desechada) throw new Error(`[three simulado] se dibuja una malla con una geometría ya desechada (${o.geometry.type})`);
           if (o.type === 'Mesh' && o.material.type === 'MeshBasicMaterial' && !(numero(o.material.opacity, 'opacity') >= 0 && o.material.opacity <= 1)) throw new Error(`[three simulado] opacidad fuera de 0 a 1: ${o.material.opacity}`);
           o.children.forEach(revisar);
         };

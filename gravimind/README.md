@@ -2,9 +2,11 @@
 
 Nombre clave (con i latina). App WebXR para llevar el registro visual de proyectos dentro de un visor Meta Quest. Corre en el navegador del visor; no se instala nada.
 
-**Estado: 0.2.4.** Página de prueba de un "ojo" para el entorno HDR: exposición, iris y enfoque que se adaptan a donde miras, sin posproceso. Ya corre en VR en el visor. Esta versión agrega una cuarta tarjeta, a 25 m.
+**Estado: 0.3.0.** Sobre el "ojo" de la 0.2 (exposición, iris y enfoque que se adaptan a donde miras, sin posproceso) ahora hay un tablero: te mueves como con un dron, y hay figuras, paneles de proyecto con ranuras y conectores, cables entre paneles, títulos que se editan y un tablero que se guarda en el visor.
 
-> **La 0.2.3 ya corrió en el visor** (Quest 3, 12 de diciembre de 2026), según tu prueba: se voltea la tarjeta que miras, el plano negro abre la exposición, los saltos te alcanzan para moverte, la esfera cromada refleja el mismo entorno y va estable a 72 cuadros por segundo. La tarjeta nueva de la 0.2.4 todavía no se ha visto en un visor. El detalle está en [Qué está probado](#qué-está-probado).
+> **Nada de la 0.3.0 ha corrido todavía en un visor.** Está probada aquí, fuera del visor: con un three.js simulado y un visor falso, y con three.js de verdad en la vista previa en 2D. Lo último que corrió en el visor (Quest 3, 12 de diciembre de 2026) fue la 0.2.3. El detalle está en [Qué está probado](#qué-está-probado).
+>
+> Si algo de lo nuevo se porta mal dentro del visor, abre la página con `?seguro=1`: apaga todo lo de la 0.3.0 menos el giro y los saltos. Y si falla del todo, la 0.2.4 quedó de respaldo en `…/gravimind/0.2.4/`.
 
 Dónde quedó el trabajo y cómo retomarlo: [CHECKPOINT.md](CHECKPOINT.md).
 
@@ -13,7 +15,44 @@ Dónde quedó el trabajo y cómo retomarlo: [CHECKPOINT.md](CHECKPOINT.md).
 - Vive en la rama `gravimind` del repo, en la carpeta `gravimind/`. Es un sitio estático: sin build y sin instalar nada.
 - Un sitio de Netlify publica esa rama desde la raíz del repo, así que la página queda en `…/gravimind/`. Por defecto, Netlify publica solo cada cambio que llega a esa rama.
 - **Hay que abrirla desde su dirección HTTPS.** Con el `index.html` abierto directo en el navegador del visor, la 0.2 no entró a VR ni a passthrough: `NotSupportedError: The specified session configuration is not supported`. Servida por Netlify, la 0.2.1 sí entró. Ese error es el rechazo genérico del navegador y no dice el motivo; por qué rechaza el archivo suelto, no lo sé.
+- La versión anterior, la 0.2.4, queda tal cual en la carpeta `gravimind/0.2.4/`, por si la nueva falla en el visor.
 - Al abrirse, la página baja dos cosas de internet: three.js r170 (del CDN jsDelivr, versión fija) y el entorno HDR. Pendiente: guardar copia de ambos en el repo.
+
+## Lo nuevo en la 0.3.0
+
+Cada cosa se apaga por separado desde la dirección (ver [Ajustes](#ajustes)).
+
+- **Moverse como con un dron.** Con los dos controles, la palanca derecha te traslada: adelante, atrás y a los lados, según a dónde mire tu cabeza. La izquierda te sube y te baja, y hacia los lados gira la vista 30°. Un toque da un salto de medio metro. Sostenida, avanza de corrido: arranca a 1.5 m/s y llega a 6 m/s en tres segundos; subir va a 0.6 de esa velocidad. Las dos palancas sirven a la vez. Con un solo control, esa palanca gira y avanza, como en la 0.2.
+- **Viñeta y rejilla de piso.** De corrido la viñeta se queda puesta, un poco más abierta que en los saltos, y aparece una rejilla de un metro en el piso. Las dos se van al detenerte.
+- **Recentrar.** A o X traen todo otra vez frente a ti, a tu altura: se deshace lo que te moviste y las tarjetas se colocan de nuevo desde donde está tu cabeza. Si el visor avisa que se recentró (botón Meta sostenido), la página hace lo mismo. Eso es lo que faltaba: el recentrado del visor, solo, no corregía la altura.
+- **Rayos.** Cada control tiene un rayo para apuntar. Los controles en sí no se dibujan.
+- **Figuras.** Ocho de muestra en una repisa: cubo, esfera, cilindro, cono, tetraedro, octaedro, dodecaedro e icosaedro. El agarre toma la que apuntes y la lleva con la punta del rayo. Con una tomada, el gatillo la borra. B crea una nueva a 60 cm del control.
+- **Paneles de proyecto.** Dos de muestra, a tu izquierda. Cada uno es un vidrio de 1.2 × 0.8 m con título, seis ranuras vacías en dos filas de tres y ocho conectores de 5 cm, dos por lado. Se lee al derecho por los dos lados. El agarre lo mueve y, mientras lo llevas, gira para verte. Y crea uno nuevo. Para borrarlo hay que dar el gatillo dos veces: la primera solo avisa.
+- **Cables.** El gatillo sobre un conector saca un cable. Al soltarlo sobre un conector libre de otro panel quedan unidos por una curva Bézier, que sigue a los paneles cuando los mueves. Un conector suelto es medio círculo gris, como de vidrio; con el cable afuera o conectado se vuelve círculo completo, del color del cable. Jalar un conector conectado lo desconecta.
+- **Títulos que se editan.** Dentro del visor: gatillo sobre el título de un panel y sale un teclado debajo, con la misma idea que el de Reina XR; se escribe apuntando a cada tecla y se termina con LISTO. Desde la página: un campo de texto por panel, donde sirven el teclado y el dictado del navegador.
+- **El tablero se guarda** en el navegador del visor: paneles con su título y su lugar, cables y figuras. Al volver a abrir la página sigue como lo dejaste. «Volver al tablero de muestra» borra lo guardado, y pregunta antes. Lo que escribas no sale del visor: no va al repositorio ni a ningún servidor.
+- **Vibración** del control al tomar, crear, borrar, conectar y teclear.
+- **Comentarios del código en inglés.** Los nombres de funciones y variables y los textos que se ven en pantalla siguen en español. El encabezado del código trae un glosario corto.
+
+### Cómo se llaman las cosas
+
+- **Ranura** (*slot*): cada uno de los seis huecos de un panel, que esperan una imagen o un documento. Se nombran con la letra del panel y un número: A1 a A6 en el panel A, B1 a B6 en el B. La letra sale del orden de los paneles, así que si borras uno, los que siguen suben de letra.
+- **Conector:** cada medio círculo de la orilla de un panel.
+- **Cable:** la curva que une dos conectores.
+- Lo que falta para llenar una ranura es un **selector de archivos**: la ventana del navegador donde escoges la imagen. Todavía no está.
+
+### Controles
+
+| Control | Qué hace |
+| --- | --- |
+| Palanca derecha | Te traslada hacia donde mira tu cabeza: adelante, atrás y a los lados. Un toque salta; sostenida, corre. |
+| Palanca izquierda | Arriba y abajo: subes y bajas. A los lados: giras 30°, y sostenida sigue girando. |
+| Agarre | Toma la figura o el panel que apuntas y lo lleva hasta que sueltas. |
+| Gatillo | Sobre un conector: saca un cable. Sobre un título: abre el teclado. Sobre una tecla: la escribe. Con una figura tomada: la borra. Con un panel tomado: avisa, y a la segunda lo borra. Apuntando al aire: voltea la tarjeta que miras. |
+| B (control derecho) | Crea una figura. |
+| Y (control izquierdo) | Crea un panel. |
+| A o X | Trae todo frente a ti, a tu altura. |
+| Botón Meta | Sale. Sostenido, recentra el visor. |
 
 ## Lo nuevo en la 0.2.4
 
@@ -58,15 +97,20 @@ Desde la vista previa (iPhone o computadora):
 Con el visor puesto:
 
 5. Entra en VR. La tarjeta de en medio aparece frente a ti y dice CARA A. Con el gatillo gira la tarjeta que estés mirando: la CARA B debe leerse al derecho y su flecha apuntar a tu derecha.
-6. Empuja a un lado la palanca de un control: la vista gira 30° hacia ese lado y la orilla se oscurece un instante. Con seis empujones das media vuelta.
-7. Empújala hacia adelante o hacia atrás: avanzas o retrocedes medio metro por empujón. Acércate a la esfera cromada, mira qué refleja y luego da media vuelta: debe ser lo que tenías a la espalda.
-8. Busca el plano negro: está alto, del lado contrario a lo más brillante. Al mirarlo la exposición se abre; al volver a lo brillante, se cierra.
-9. Mira el letrero: cuadros por segundo, el peor cuadro y los perdidos en el último segundo.
-10. Al voltear, todo se cierra y se abre junto: fondo, esferas y tarjetas. El reflejo de la esfera cromada brilla igual que el fondo.
-11. El aro magenta rodea la zona más brillante del entorno. Si cae en otro lado, la medición apunta mal.
-12. El foco sigue a tu cabeza, no a tus ojos. Fíjate si el desenfoque estorba cuando miras de reojo.
-13. Fíjate hasta qué renglón numerado lees sin acercarte.
-14. Sal con el botón Meta y entra con passthrough: debes ver tu cuarto alrededor de las tarjetas.
+6. Palanca derecha: te mueve hacia adelante, hacia atrás y a los lados. Un toque da un salto de medio metro; sostenida, avanzas de corrido y vas agarrando velocidad. Fíjate si de corrido marea.
+7. Palanca izquierda: hacia arriba o hacia abajo, subes o bajas; a los lados, giras. Prueba las dos palancas a la vez.
+8. Apunta con el rayo a una figura de la repisa y aprieta el agarre: la tomas y va contigo hasta que sueltes. Con una tomada, el gatillo la borra. B crea una nueva.
+9. Voltea a tu izquierda: están los dos paneles de proyecto. Apunta a un conector, aprieta el gatillo, jala el cable y suéltalo sobre un conector del otro panel. Luego mueve un panel con el agarre: el cable debe seguirlo.
+10. Apunta al título de un panel y da un gatillo: sale el teclado. Escribe y termina con LISTO.
+11. A o X deben traer todo frente a ti, a tu altura. Recentrar con el botón Meta sostenido debe hacer lo mismo.
+12. Sal, cierra la página y vuelve a abrirla: el tablero debe seguir como lo dejaste.
+13. Busca el plano negro: está alto, del lado contrario a lo más brillante. Al mirarlo la exposición se abre; al volver a lo brillante, se cierra.
+14. Mira el letrero: cuadros por segundo, el peor cuadro y los perdidos en el último segundo.
+15. Al voltear, todo se cierra y se abre junto: fondo, esferas y tarjetas. El reflejo de la esfera cromada brilla igual que el fondo.
+16. El aro magenta rodea la zona más brillante del entorno. Si cae en otro lado, la medición apunta mal.
+17. El foco sigue a tu cabeza, no a tus ojos. Fíjate si el desenfoque estorba cuando miras de reojo.
+18. Fíjate hasta qué renglón numerado lees sin acercarte.
+19. Sal con el botón Meta y entra con passthrough: debes ver tu cuarto alrededor de las tarjetas.
 
 Si algo falla, el motivo queda en el **Registro**, al final de la página. La **Revisión automática** dice si el enfoque quedó activo.
 
@@ -81,11 +125,18 @@ Si algo falla, el motivo queda en el **Registro**, al final de la página. La **
 | Esfera cromada y esfera gris | Geometría iluminada solo por el entorno (IBL). La cromada es la prueba de que fondo y geometría comparten exposición. |
 | Letrero bajo la tarjeta | Exposición en pasos, cuadros por segundo, distancia de foco y diámetro del iris. Es un instrumento: no pasa por la exposición ni por el desenfoque. |
 | Plano negro, pintado en el entorno | Algo muy oscuro que mirar, para ver abrirse la exposición. Se quita con `?plano=0`. |
-| Viñeta | Oscurece la orilla de la vista un instante al girar. Se quita con `?vineta=0`. |
+| Figuras, de unos 20 cm | Geometría que se toma, se mueve, se crea y se borra. Las ilumina el entorno, así que se cierran y se abren con la exposición. |
+| Paneles de proyecto, 1.2 × 0.8 m | Título, seis ranuras y ocho conectores. Son herramientas: no pasan por la exposición ni se desenfocan, para que siempre se lean. |
+| Cables | Unen conectores de paneles distintos. |
+| Teclado | Cuelga del panel cuyo título editas. Se guarda solo a los dos minutos sin uso. |
+| Letrero de controles | Arriba de la tarjeta de en medio. Se quita con `?ayuda=0`. |
+| Rayos | Uno por control, para apuntar. |
+| Rejilla de piso | Solo mientras te mueves. Se quita con `?piso=0`. |
+| Viñeta | Oscurece la orilla de la vista al girar, al saltar y mientras corres. Se quita con `?vineta=0`. |
 | Aro magenta | Señala la celda más brillante según la medición. Se quita con `?marca=0`. |
 | Entorno | `venice_sunset_1k.hdr`, de los ejemplos de three.js: un muelle de Venecia al atardecer, con el sol bajo sobre la laguna. Hasta donde sé viene de Poly Haven, con licencia CC0. |
 
-Todavía no se dibujan los controles ni las manos: dentro de VR no los vas a ver.
+Los controles y las manos no se dibujan: dentro de VR solo vas a ver el rayo de cada control.
 
 ## Cómo funciona la exposición
 
@@ -96,7 +147,7 @@ Todavía no se dibujan los controles ni las manos: dentro de VR no los vas a ver
 5. El resultado va a **un solo número** del renderer (`toneMappingExposure`). three.js lo aplica igual al fondo y a toda la geometría.
 6. El plano negro se pinta en la imagen del entorno antes de armar la rejilla, así que la medición lo ve como ve todo lo demás. La exposición de referencia se saca del entorno sin el plano: con él o sin él, lo demás se ve igual.
 
-Dos condiciones mantienen parejos al fondo y a la geometría: el fondo es un HDR lineal, y ningún material del mundo se sale de la curva de tonos. Solo el letrero y el aro quedan fuera, a propósito.
+Dos condiciones mantienen parejos al fondo y a la geometría: el fondo es un HDR lineal, y ningún material del mundo se sale de la curva de tonos. Quedan fuera, a propósito, las herramientas: el letrero, el aro y, desde la 0.3.0, los paneles de proyecto, los cables, el teclado, los rayos y la rejilla.
 
 ## Cómo funciona el enfoque
 
@@ -143,8 +194,16 @@ Se cambian desde la dirección, sin tocar el código: `…/index.html?apertura=5
 | `marca` | `1` | Muestra el aro de calibración. |
 | `escala` | `1` | Resolución dentro del visor. De `1.2` a `1.5` se ve más nítido y pesa más. |
 | `giro` | `30` | Grados que gira la vista con cada empujón de la palanca. `0` lo apaga. |
-| `paso` | `0.5` | Metros que avanzas o retrocedes con cada empujón hacia adelante o hacia atrás. `0` los apaga. |
-| `vineta` | `0.35` | Segundos que dura la viñeta tras cada giro. `0` la quita. |
+| `paso` | `0.5` | Metros de cada salto. `0` los apaga. |
+| `vel` / `velmax` | `1.5` / `6` | Metros por segundo al avanzar de corrido: con cuánto arranca y a cuánto llega en tres segundos. `vel=0` apaga el corrido y deja solo los saltos. |
+| `piso` | `1` | Rejilla de piso mientras te mueves. |
+| `vineta` | `0.35` | Segundos que dura la viñeta tras cada giro o salto. `0` la quita. |
+| `acciones` | `1` | Rayos y acciones de los controles: tomar, crear, borrar, cables y títulos. Con `0` los controles solo sirven para moverte. |
+| `guardar` | `1` | Guarda el tablero en este navegador y lo recupera al abrir. Con `0` abre siempre el tablero de muestra y no guarda. |
+| `figuras` | `8` | Cuántas figuras de muestra hay al abrir, de 0 a 8. |
+| `paneles` | `2` | Cuántos paneles de proyecto de muestra hay al abrir, de 0 a 4. |
+| `ayuda` | `1` | Letrero con los controles. |
+| `seguro` | `0` | Con `1`, modo seguro: apaga acciones, guardado, figuras, paneles, letrero, corrido y rejilla. Quedan el giro y los saltos. |
 | `plano` | `0.11` | Fracción de todo el entorno que cubre el plano negro. `0` lo quita. |
 | `planoel` | `65` | Altura del centro del plano, en grados. `90` es el cenit. |
 
@@ -152,19 +211,23 @@ Se cambian desde la dirección, sin tocar el código: `…/index.html?apertura=5
 
 **Probado aquí con three.js de verdad** (r170 y el `venice_sunset_1k.hdr` auténtico, leídos de su repo en GitHub), en la vista previa en 2D y sin visor:
 
-- La página arranca sin errores ni avisos, y el enfoque queda activo: el sombreador compila con los `#include` de three.js.
-- La esfera cromada refleja el mismo entorno que se ve de fondo, plano negro incluido. Vista de cerca muestra el atardecer y el edificio amarillo que quedan detrás de la cámara.
-- Mirando de lleno el plano negro, la exposición sube a su tope de +4 pasos: va en +2.2 al segundo, +3.0 a los 2 s y +3.7 a los 4 s. Mirando el sol baja a −1.8.
-- La viñeta, forzada a tope, deja limpio el centro y negra la orilla.
-- Un toque voltea la tarjeta y la CARA B se lee al derecho.
-- La tarjeta de 25 m sale a la derecha de la verde y del mismo tamaño a la vista.
+- La página arranca sin errores, y el enfoque queda activo: el sombreador compila con los `#include` de three.js.
+- La esfera cromada refleja el mismo entorno que se ve de fondo, plano negro incluido.
+- Mirando de lleno el plano negro, la exposición sube a su tope de +4 pasos: va en +2.2 al segundo, +3.0 a los 2 s y +3.7 a los 4 s. Mirando el sol baja a −1.8. Son los mismos números que con la 0.2.4.
+- La viñeta, forzada a tope, deja limpio el centro y negra la orilla. Un toque voltea la tarjeta y la CARA B se lee al derecho.
+- **De la 0.3.0:** se dibujan las figuras, los paneles con sus ranuras y conectores, un cable entre dos paneles, un cable a medio jalar, el teclado con una tecla resaltada, los rayos y la rejilla de piso. Lo que solo sale dentro de una sesión (rayos, rejilla, teclado y cable a medio jalar) se puso a mano para poder verlo.
+- Un panel visto por detrás se lee al derecho, con sus conectores y su cable.
+- Guardar el tablero, recargar la página y recuperarlo.
+- En esa vista previa, mirar hacia los paneles toma 46 llamadas de dibujo; mirar al frente, 29. En el visor se dibuja una vez por ojo.
+- En la consola sale un solo aviso, «GPU stall due to ReadPixels». Sale igual con la 0.2.4; lo atribuyo al dibujo por software de este equipo de pruebas, pero no lo confirmé.
+- Esta prueba cazó un error que el three.js simulado no veía: el resalte de la tecla quedaba tapado por el propio teclado. Ya está corregido.
 
 **Probado aquí con un three.js simulado y un visor falso:**
 
-- Las cuentas de medición, exposición, enfoque, pupila, colocación, giro, saltos y plano negro: 58 pruebas en Node. Incluye que el círculo de confusión coincida con la fórmula clásica de lente delgada, que el giro no desplace la cabeza, que el salto mida lo pedido y que el plano cubra la fracción pedida.
-- El sombreador de desenfoque, en WebGL2 real dentro de Chromium pero fuera de three.js: 15 comprobaciones. Compila y enlaza. Enfocada, la tarjeta sale idéntica a su textura. Desenfocada, conserva el brillo medio, el borde se abre centrado en la orilla y el desenfoque sale parejo en las tres direcciones medidas.
-- El flujo de la página con un three.js simulado y un visor falso: 125 comprobaciones. Cubre el foco al mirar cada tarjeta y al cielo, el iris, el respaldo si el sombreador no compila, `?foco=0`, la oferta de sesión al navegador, la página incrustada con la sesión rechazada, y todo lo de la 0.1. De lo nuevo: el giro y los saltos con la palanca (uno por empujón, hacia el lado correcto, sin mover las tarjetas), la viñeta, el plano pintado en el entorno, voltear cada tarjeta por separado y la telemetría.
-- Las tres tarjetas dibujadas con las matrices y los uniformes que calcula la página, revisadas a ojo.
+- Las cuentas: 80 pruebas en Node. A las de medición, exposición, enfoque, pupila, colocación, giro y plano negro se suman las de la 0.3.0: saltos y corrido con dos controles y con uno, subir y bajar, el reparto de las palancas, a qué apunta un rayo, los rectángulos de paneles y teclado, las teclas, los títulos, y guardar y leer el tablero, incluido descartar lo guardado que no tiene sentido.
+- El sombreador de desenfoque, en WebGL2 real dentro de Chromium pero fuera de three.js: 15 comprobaciones.
+- El flujo de la página: 223 comprobaciones. Las 124 que cubren lo de antes siguen pasando. Las de la 0.3.0 cubren: moverse con las dos palancas (saltos en las cuatro direcciones, subir y bajar, giro que se repite, corrido con su velocidad, viñeta y rejilla); recentrar con A y cuando el visor avisa; señalar, tomar, llevar, soltar, borrar y crear figuras; crear, mover y borrar paneles, con su aviso; sacar, pegar, conectar y desconectar cables, sin dejar geometría vieja en memoria; el teclado, por delante y por detrás de un panel; los campos de la página; guardar, recargar y recuperar; lo guardado que viene roto; un control que se pierde de vista o que falla; girar y saltar en el mismo cuadro; y cada interruptor (`seguro`, `acciones`, `guardar`, `figuras`, `paneles`).
+- El visor falso trae ahora dos controles completos, con palanca, botones, rayo y vibración, y puede recentrarse.
 
 **Visto por ti:**
 
@@ -183,15 +246,21 @@ Se cambian desde la dirección, sin tocar el código: `…/index.html?apertura=5
 
 **Sin probar:**
 
+- **Toda la 0.3.0 dentro de un visor.** Cómo se siente moverse de corrido y subir, y si marea. Si los rayos apuntan a donde deben. Tomar, crear y borrar. Los cables. El teclado. La vibración. Que el tablero se guarde en el navegador del visor.
+- Que el visor le avise a la página cuando se recentra. La página escucha ese aviso (`reset`), pero no sé si el navegador del Quest lo manda. A o X hacen lo mismo sin depender de él.
+- La tecla TECLADO QUEST. Si el navegador dice que puede mostrar el teclado del visor dentro de una sesión inmersiva, el teclado trae esa tecla de más, que lo llama (y con él, el dictado). La documentación de Meta describe esa función, y en su sitio hay un reporte de que su propio ejemplo tumbó el navegador; no sé de qué fecha es ni si sigue así. Si la tecla no aparece, es que el navegador no ofrece la función.
+- Sin controles, con las manos, nada de esto. No sé si el pellizco llega a contar como gatillo.
 - La tarjeta de 25 m de la 0.2.4 dentro de un visor. Del giro y de la viñeta no tengo tu reporte directo.
-- El espacio de referencia movido (giro y saltos) con three.js de verdad: sin visor no hay cómo. Sí revisé en el código de three.js r170 que esas funciones existen y que el espacio se repone al abrir otra sesión.
+- El espacio de referencia movido (giro, saltos y corrido) con three.js de verdad: sin visor no hay cómo. Sí revisé en el código de three.js r170 que esas funciones existen y que el espacio se repone al abrir otra sesión.
 - Entrar por el botón de VR de la barra de direcciones con la página servida por HTTPS.
 - Passthrough desde la dirección HTTPS.
-- El rendimiento con más carga. Con tres tarjetas va a 72 cuadros por segundo; cada tarjeta desenfocada hace trece lecturas de textura por pixel, así que con muchas habrá que medir.
-- Girar la tarjeta con un pellizco, sin controles. Sin controles tampoco hay giro de la vista.
+- El rendimiento con más carga. Con tres tarjetas iba a 72 cuadros por segundo; ahora hay cuatro tarjetas, ocho figuras, dos paneles y más cuentas por cuadro. Con muchos paneles habrá que medir.
 
 **Cosas que no sé:**
 
+- Si moverte de corrido te marea a ti. Por eso los saltos siguen ahí, y `?vel=0` quita el corrido.
+- Si al apretar fuerte el agarre se te va también el gatillo. Por eso un panel pide el gatillo dos veces antes de borrarse; una figura no.
+- Si la letra chica de los paneles (el aviso «gatillo aquí: editar título») se lee a 1.8 m.
 - Por qué el navegador del visor rechaza la sesión cuando la página se abre como archivo suelto.
 - Si alguien más tiene un desenfoque así en el Quest. No lo investigué: la investigación fue sobre iluminación global.
 - Qué tan borroso se ve el fondo a 1k dentro del visor. Espero que bastante.
@@ -224,6 +293,8 @@ Ideas propias, sin posproceso y todavía sin hacer: el velo de deslumbramiento a
 - **rthdribl** (2003), de Masaki Kawase: demo para DirectX 9 con HDR, luz basada en imagen, autoexposición, destellos y desenfoque con forma de iris. [Reseña en flipcode](https://flipcode.com/archives/04-15-2003.shtml) · [reseña en Warp2Search](https://www.warp2search.net/story/real-time-high-dynamic-range-image-based-lighting-v12-dx9-demo/)
 - Medir el promedio logarítmico y llevarlo a un valor clave es la receta de Reinhard (2002). Un [informe de curso de 2007](https://faculty.digipen.edu/~gherron/references/References/HDR/RealtimeHDRImageBasedLighting.pdf) la describe aplicada a un visor HDR.
 - Foveación y MSAA al cambiar de destino de render: [documentación de Meta sobre foveación en WebXR](https://developers.meta.com/vr/documentation/web/webxr-ffr/). No la leí directo; la tomo de la investigación.
+- El teclado del visor dentro de una sesión WebXR: [documentación de Meta](https://developers.meta.com/horizon/documentation/web/webxr-keyboard/). Leí solo el resumen que devolvió la búsqueda: se pregunta por `isSystemKeyboardSupported`, se le da el foco a un campo de texto de la página y lo escrito llega a ese campo. El reporte de que su ejemplo tumba el navegador está [en el sitio de Meta](https://developers.meta.com/horizon/feedback/vr/investigations/1525408218548785/).
+- El teclado de teclas dentro de la escena sigue la idea del de Reina XR, en la rama `reina-xr` de este repo.
 
 De rthdribl ya están el HDR, la luz basada en imagen, la autoexposición, el Fresnel, el antialias y, desde la 0.2, un desenfoque. Faltan los destellos, el motion blur y la aberración cromática.
 
@@ -249,17 +320,28 @@ Fuera de la versión 1:
 
 - Una página WebXR no puede mostrar una página web viva dentro de la escena inmersiva, hasta donde sé. Un enlace será un panel con vista previa que abre el navegador.
 - Guardar en una carpeta real del visor depende de una función del navegador que no he confirmado en el del Quest.
-- El almacenamiento del navegador se borra si limpias sus datos. Por eso el respaldo.
+- El tablero vive en el navegador de ese visor. Se borra si limpias los datos del navegador, y todavía no hay respaldo.
+- Las ranuras todavía no reciben nada.
+- Las figuras y los paneles no se giran a mano ni cambian de tamaño. Un panel gira solo, para verte, mientras lo llevas.
+- No hay deshacer. Un panel avisa antes de borrarse; una figura, no.
+- El teclado de la escena solo trae mayúsculas, números y tres signos. Los campos de la página aceptan cualquier texto, hasta 28 caracteres.
 - La pantalla de la computadora se puede traer con WebRTC, pero hace falta un servicio de señalización para conectar los dos navegadores, y está por definir. Tampoco se sabe qué tan nítido se leerá el texto ni cuánto retraso habrá.
 
 ## Ruta propuesta de la app
 
 Es una propuesta; se ajusta sobre la marcha.
 
-1. **Hecho y visto en el visor:** modo inmersivo, imagen de dos caras, entorno HDR, exposición adaptativa y enfoque. Falta ver ahí el giro de la vista.
-2. Importar una imagen desde Descargas y verla en una tarjeta.
-3. Guardar y respaldar.
-4. Varias tarjetas en un muro; moverlas con el control.
-5. Varios muros con etiqueta, y salto entre muros. Para moverse bastan los saltos con la palanca; el teletransporte quedó descartado por ahora.
-6. Paneles de texto y de enlace.
-7. La pantalla de la computadora como panel.
+1. **Hecho y visto en el visor:** modo inmersivo, imagen de dos caras, entorno HDR, exposición adaptativa, enfoque, giro y saltos.
+2. **Hecho, falta verlo en el visor (0.3.0):** moverse de corrido y subir, figuras, paneles con ranuras y conectores, cables, títulos y guardado en el navegador.
+3. Llenar una ranura: importar una imagen desde Descargas con el selector de archivos.
+4. Respaldo: un botón que baje el tablero a Descargas.
+5. Cambiar de tamaño los paneles y girarlos a mano. Quedó fuera de la 0.3.0 a propósito: se apoya en tomar cosas, y eso primero hay que verlo en el visor.
+6. Varios muros con etiqueta, y salto entre muros.
+7. Paneles de texto y de enlace.
+8. La pantalla de la computadora como panel.
+
+Propuestas de uso, sin hacer:
+
+- Que los conectores solo aparezcan al acercarte o al apuntar al panel. Hoy están siempre, de 5 cm.
+- Deshacer el último borrado.
+- Pasar a inglés también los nombres de funciones y variables. No se hizo porque es reescribir código que funciona.

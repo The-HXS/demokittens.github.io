@@ -1,0 +1,1661 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>Gravimind 0.2.4</title>
+<meta name="description" content="Gravimind 0.2: entorno HDR con exposición, iris y enfoque que se adaptan a donde miras.">
+
+<style>
+  :root {
+    --fondo: #0b1020; --panel: #131a31; --borde: #27325a;
+    --texto: #e9edf7; --tenue: #9aa6c4;
+    --acento: #ffb454; --sobre-acento: #1b1203;
+    --ok: #6bdca6; --falla: #ff8585; --duda: #cdbcff;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { background: var(--fondo); }
+  body { margin: 0; color: var(--texto); font: 18px/1.5 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 64px; display: grid; gap: 30px; }
+  section, header { min-width: 0; }
+
+  .clave { margin: 0; color: var(--acento); font-weight: 700; font-size: 15px; letter-spacing: .08em; text-transform: uppercase; }
+  h1 { margin: 6px 0 8px; font-size: clamp(26px, 4vw, 38px); line-height: 1.15; text-wrap: balance; }
+  h2 { margin: 0 0 12px; font-size: 20px; }
+  .bajada { margin: 0; color: var(--tenue); max-width: 62ch; }
+
+  #marco { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 56vh; margin-top: 14px; background: #05070f; border: 1px solid var(--borde); border-radius: 14px; overflow: hidden; }
+  #lienzo { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  #aviso-lienzo { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 16px; text-align: center; color: var(--tenue); pointer-events: none; }
+  .pista, .nota { margin: 8px 2px 0; color: var(--tenue); font-size: 15px; }
+  .nota { min-height: 1.5em; }
+
+  .botones { display: flex; flex-wrap: wrap; gap: 14px; }
+  button {
+    font: inherit; font-weight: 700; font-size: 20px; min-height: 64px; padding: 0 28px;
+    border-radius: 12px; border: 2px solid var(--acento); background: transparent; color: var(--acento); cursor: pointer;
+  }
+  button.principal { background: var(--acento); color: var(--sobre-acento); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+
+  .columnas { display: grid; gap: 30px; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); }
+
+  .lista { list-style: none; margin: 0; padding: 0; border: 1px solid var(--borde); border-radius: 14px; background: var(--panel); }
+  .lista li { display: grid; grid-template-columns: 2.6em 1fr; column-gap: 12px; padding: 10px 16px; border-top: 1px solid var(--borde); }
+  .lista li:first-child { border-top: 0; }
+  .marca { font-weight: 700; color: var(--tenue); }
+  .lista li[data-estado="ok"] .marca { color: var(--ok); }
+  .lista li[data-estado="falla"] .marca { color: var(--falla); }
+  .lista li[data-estado="duda"] .marca { color: var(--duda); }
+  .detalle { grid-column: 2; color: var(--tenue); font-size: 15px; overflow-wrap: anywhere; }
+  .detalle:empty { display: none; }
+
+  .pasos { margin: 0; padding-left: 1.4em; display: grid; gap: 8px; }
+  .sub { margin: 0 0 8px; color: var(--tenue); font-size: 14px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .pasos + .sub { margin-top: 18px; }
+  #resumen { margin: 0; padding: 14px 16px; border: 1px solid var(--borde); border-radius: 14px; background: var(--panel); overflow-wrap: anywhere; }
+
+  .registro {
+    list-style: none; margin: 0; padding: 0; max-height: 280px; overflow: auto;
+    font: 14px/1.5 ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; color: var(--tenue);
+    border: 1px solid var(--borde); border-radius: 14px; background: var(--panel);
+  }
+  .registro li { padding: 6px 14px; border-top: 1px solid var(--borde); overflow-wrap: anywhere; }
+  .registro li:first-child { border-top: 0; }
+  .registro li.error { color: var(--falla); }
+  .registro li.aviso { color: var(--duda); }
+  .registro:empty::before { content: "Sin novedades."; display: block; padding: 10px 14px; }
+</style>
+
+<!-- Única dependencia: three.js r170, desde el CDN jsDelivr. La versión va fija a propósito. -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+
+<body>
+<main>
+  <header>
+    <p class="clave">Gravimind 0.2.4</p>
+    <h1>Un ojo para el entorno HDR: exposición, iris y enfoque</h1>
+    <p class="bajada">Página de prueba. Ábrela en el navegador del visor, espera a que la revisión termine y entra a modo inmersivo.</p>
+  </header>
+
+  <section>
+    <div class="botones">
+      <button id="b-vr" class="principal" disabled>Entrar en VR</button>
+      <button id="b-ar" disabled>Entrar con passthrough</button>
+    </div>
+    <p id="estado-botones" class="nota"></p>
+    <div id="marco">
+      <canvas id="lienzo" role="img" aria-label="Vista previa de la escena"></canvas>
+      <p id="aviso-lienzo">Cargando…</p>
+    </div>
+    <p class="pista">Vista previa: arrastra para mirar alrededor; el foco sigue a donde miras. Toca para girar la tarjeta que tengas al centro.</p>
+  </section>
+
+  <div class="columnas">
+    <section>
+      <h2>Revisión automática</h2>
+      <ul class="lista">
+        <li id="c-https"><span class="marca">…</span><span>Página segura (HTTPS)</span><span class="detalle"></span></li>
+        <li id="c-propia"><span class="marca">…</span><span>Dirección propia</span><span class="detalle"></span></li>
+        <li id="c-three"><span class="marca">…</span><span>three.js</span><span class="detalle"></span></li>
+        <li id="c-webgl"><span class="marca">…</span><span>WebGL</span><span class="detalle"></span></li>
+        <li id="c-hdr"><span class="marca">…</span><span>Entorno HDR</span><span class="detalle"></span></li>
+        <li id="c-foco"><span class="marca">…</span><span>Enfoque y desenfoque</span><span class="detalle"></span></li>
+        <li id="c-xr"><span class="marca">…</span><span>WebXR en este navegador</span><span class="detalle"></span></li>
+        <li id="c-vr"><span class="marca">…</span><span>VR inmersiva</span><span class="detalle"></span></li>
+        <li id="c-ar"><span class="marca">…</span><span>Passthrough</span><span class="detalle"></span></li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Qué probar</h2>
+      <p class="sub">Desde la vista previa</p>
+      <ol class="pasos">
+        <li>Mira la tarjeta de en medio: debe verse nítida, y las de los lados, borrosas.</li>
+        <li>Arrastra hasta la tarjeta de CERCA (a la izquierda) y luego hasta la de LEJOS (a la derecha) y la de MUY LEJOS (más a la derecha, a 25 m). El foco tarda un instante en llegar, como un ojo.</li>
+        <li>Mira al cielo: las tres tarjetas se desenfocan.</li>
+        <li>Con una tarjeta desenfocada a la vista, gira hacia lo brillante y hacia lo oscuro. Con luz el iris se cierra y el desenfoque baja; con poca luz, sube. El letrero muestra foco e iris.</li>
+      </ol>
+      <p class="sub">Con el visor puesto</p>
+      <ol class="pasos" start="5">
+        <li>Entra en VR. La tarjeta de en medio aparece frente a ti y dice CARA A. Con el gatillo gira la tarjeta que estés mirando: la CARA B debe leerse al derecho y su flecha apuntar a tu derecha.</li>
+        <li>Empuja a un lado la palanca de cualquiera de los controles: la vista gira un tramo por empujón, hacia ese lado, y la orilla se oscurece un instante. Suéltala y empuja otra vez para seguir; con seis empujones das media vuelta.</li>
+        <li>Empújala hacia adelante o hacia atrás: avanzas o retrocedes medio metro por empujón, hacia donde mira tu cabeza. Acércate a la esfera cromada y mira qué refleja.</li>
+        <li>Busca el plano negro: está alto, del lado contrario a lo más brillante. Al mirarlo la exposición se abre; al volver a lo brillante, se cierra.</li>
+        <li>El letrero dice cuántos cuadros por segundo salen, cuánto tardó el peor y cuántos se perdieron en el último segundo.</li>
+        <li>Al voltear, todo se cierra y se abre junto: fondo, esferas y tarjetas. El reflejo de la esfera cromada brilla igual que el fondo.</li>
+        <li>El aro magenta rodea la zona más brillante del entorno.</li>
+        <li>El foco sigue a tu cabeza, no a tus ojos. Fíjate si el desenfoque estorba cuando miras de reojo.</li>
+        <li>Fíjate hasta qué renglón numerado lees sin acercarte.</li>
+        <li>Sal con el botón Meta y entra con passthrough: debes ver tu cuarto alrededor de las tarjetas.</li>
+      </ol>
+    </section>
+  </div>
+
+  <section>
+    <h2>Última sesión</h2>
+    <p id="resumen">Todavía no has entrado a modo inmersivo.</p>
+  </section>
+
+  <section>
+    <h2>Registro</h2>
+    <ol id="registro" class="registro"></ol>
+  </section>
+</main>
+
+<script type="module">
+// ════════════════════════════════════════════════════════════════════
+//  Gravimind 0.2.4
+//
+//  Un solo archivo. Orden de lectura:
+//    1. Ajustes                 5. Escena y entorno HDR
+//    2. Avisos en pantalla      6. Cuadro a cuadro
+//    3. Cálculo puro            7. Sesión inmersiva
+//    4. Lienzos (tarjeta, HUD)  8. Arranque
+//
+//  La regla que evita que el fondo y la geometría se desfasen: la
+//  exposición vive en UN solo número (renderer.toneMappingExposure) y
+//  todo lo que pertenece al mundo pasa por la misma curva de tonos.
+//  Solo quedan fuera, a propósito, el letrero de medición y el aro.
+//
+//  El enfoque sigue la misma idea que la exposición: nada de posproceso.
+//  Cada tarjeta se desenfoca dentro de su propia textura y el fondo usa
+//  los niveles borrosos que three.js ya calculó. Un pase de pantalla
+//  completa apagaría el antialias y la foveación dentro del visor.
+// ════════════════════════════════════════════════════════════════════
+
+
+// ─── 1. Ajustes ─────────────────────────────────────────────────────
+// Cualquiera se puede cambiar sin tocar el código, desde la dirección:
+//   …/index.html?tono=aces&fuerza=0.7&hdr=royal_esplanade_1k
+const AJUSTES = {
+  hdr: 'venice_sunset_1k', // entorno: nombre de un .hdr de los ejemplos de three.js, o ruta/URL a uno tuyo
+  tono: 'neutral',         // curva de tonos: neutral | aces | agx | reinhard | cineon | lineal
+  auto: 1,                 // 1 = exposición automática, 0 = fija
+  clave: 0.18,             // gris medio al que se lleva la luminancia medida
+  comp: 0,                 // compensación de exposición, en pasos (EV)
+  fuerza: 1,               // cuánto se adapta: 0 = nada, 1 = todo
+  evmin: -6,               // tope al cerrar, en pasos respecto a la exposición media del entorno
+  evmax: 4,                // tope al abrir
+  tclaro: 0.4,             // segundos para adaptarse al voltear hacia lo brillante (cierra)
+  toscuro: 1.6,            // segundos para adaptarse al voltear hacia lo oscuro (abre)
+  campo: 55,               // medio ángulo del cono de medición, en grados
+  centro: 1.5,             // peso del centro de la mirada (0 = parejo; más alto = más puntual)
+  blanco: 0.75,            // nivel del blanco de las tarjetas con la exposición media
+  foco: 1,                 // 1 = enfoque con desenfoque, 0 = todo nítido (como en la versión 0.1)
+  apertura: 25,            // diámetro de la pupila con la exposición media, en mm (25 es como un 50 mm a f/2)
+  iris: 1,                 // cuánto sigue la pupila a la exposición: 0 = fija, 1 = sigue a la luz
+  tfoco: 0.35,             // segundos que tarda el foco en llegar a lo que miras
+  marca: 1,                // 1 = muestra el aro que señala la zona más brillante
+  escala: 1,               // resolución dentro del visor (1 = normal; 1.2 a 1.5, más nítido y más pesado)
+  giro: 30,                // grados que gira la vista con cada empujón de la palanca, dentro del visor (0 = sin giro)
+  paso: 0.5,               // metros que avanzas o retrocedes con cada empujón de la palanca hacia adelante o hacia atrás (0 = sin saltos)
+  vineta: 0.35,            // segundos que la orilla de la vista queda oscurecida tras cada giro (0 = sin viñeta)
+  plano: 0.11,             // plano negro pintado en el entorno: fracción de todo el entorno que cubre (0 = sin plano)
+  planoel: 65,             // altura del centro del plano, en grados (90 = el cenit)
+};
+const LIMITES = {
+  clave: [0.01, 1], comp: [-8, 8], fuerza: [0, 1], evmin: [-12, 0], evmax: [0, 12],
+  tclaro: [0.02, 30], toscuro: [0.02, 30], campo: [5, 89], centro: [0, 8], blanco: [0.05, 1], escala: [0.5, 2],
+  apertura: [0, 80], iris: [0, 1], tfoco: [0.02, 5], giro: [0, 90], paso: [0, 3], vineta: [0, 3], plano: [0, 0.4], planoel: [0, 90],
+};
+
+const TARJETA = { ancho: 1.6, alto: 1.0 };  // metros
+const DISTANCIA = 2.0;                      // metros entre tú y la tarjeta
+const ALTURA_2D = 1.5;                      // altura de la cámara en la vista previa
+const FOV_2D = 50;
+
+// De dónde se intenta bajar un .hdr de ejemplo (son de Poly Haven, licencia CC0).
+const BASES_HDR = [
+  'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/equirectangular/',
+  'https://raw.githubusercontent.com/mrdoob/three.js/r170/examples/textures/equirectangular/',
+  'https://threejs.org/examples/textures/equirectangular/',
+];
+
+
+// ─── 2. Avisos en pantalla ──────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+
+function anotar(texto, tipo = 'info') {
+  const li = document.createElement('li');
+  li.className = tipo;
+  li.textContent = `${new Date().toLocaleTimeString('es-MX', { hour12: false })} · ${texto}`;
+  $('registro').prepend(li);                       // lo más reciente queda arriba
+  (tipo === 'error' ? console.error : console.log)(`[gravimind] ${texto}`);
+}
+
+const PALABRA = { ok: 'Sí', falla: 'No', duda: '¿?', espera: '…' };
+function marcar(id, estado, detalle = '') {
+  const li = $(id);
+  li.dataset.estado = estado;
+  li.querySelector('.marca').textContent = PALABRA[estado];
+  li.querySelector('.detalle').textContent = detalle;
+}
+
+window.addEventListener('error', (e) => anotar(`Error: ${e.message}${e.lineno ? ` (línea ${e.lineno})` : ''}`, 'error'));
+window.addEventListener('unhandledrejection', (e) => anotar(`Error sin atrapar: ${e.reason?.message ?? e.reason}`, 'error'));
+
+// Ajustes que vengan en la dirección.
+{
+  const cambiados = [];
+  for (const [nombre, valor] of new URLSearchParams(location.search)) {
+    if (!(nombre in AJUSTES)) continue;
+    if (typeof AJUSTES[nombre] === 'number') {
+      const n = Number(valor);
+      if (valor.trim() === '' || !Number.isFinite(n)) { anotar(`Ajuste «${nombre}» ignorado: «${valor}» no es un número`, 'aviso'); continue; }
+      const [min, max] = LIMITES[nombre] ?? [-Infinity, Infinity];
+      AJUSTES[nombre] = Math.min(max, Math.max(min, n));
+    } else {
+      AJUSTES[nombre] = valor;
+    }
+    cambiados.push(`${nombre}=${AJUSTES[nombre]}`);
+  }
+  if (cambiados.length) anotar(`Ajustes tomados de la dirección: ${cambiados.join(', ')}`);
+}
+
+
+// ─── 3. Cálculo puro ────────────────────────────────────────────────
+// Nada de aquí toca three.js ni la página: son cuentas, y se prueban aparte.
+// <puro>
+
+// Resume el entorno en una rejilla gruesa de luminancias, con la dirección de cada celda.
+// `datos` es RGBA, fila 0 = cenit; `leer` convierte cada dato a un número lineal.
+function crearRejilla(datos, ancho, alto, leer, columnas = 64, filas = 32) {
+  const n = columnas * filas;
+  const suma = new Float64Array(n);
+  const peso = new Float64Array(n);
+  const salto = Math.max(1, Math.round(ancho / 4096));  // en entornos enormes se lee 1 de cada N píxeles
+  for (let y = 0; y < alto; y += salto) {
+    const fila = Math.min(filas - 1, Math.floor((y / alto) * filas));
+    const w = Math.cos((0.5 - (y + 0.5) / alto) * Math.PI);  // cerca de los polos cada píxel cubre menos cielo
+    for (let x = 0; x < ancho; x += salto) {
+      const i = (y * ancho + x) * 4;
+      const lum = 0.2126 * leer(datos[i]) + 0.7152 * leer(datos[i + 1]) + 0.0722 * leer(datos[i + 2]);
+      if (!(lum >= 0) || lum === Infinity) continue;         // descarta valores rotos
+      const k = fila * columnas + Math.min(columnas - 1, Math.floor((x / ancho) * columnas));
+      suma[k] += lum * w;
+      peso[k] += w;
+    }
+  }
+
+  const lum = new Float32Array(n), logLum = new Float32Array(n), omega = new Float32Array(n);
+  const dx = new Float32Array(n), dy = new Float32Array(n), dz = new Float32Array(n);
+  let total = 0, totalOmega = 0, brillante = 0;
+  for (let fila = 0; fila < filas; fila++) {
+    const elevacion = (0.5 - (fila + 0.5) / filas) * Math.PI;
+    for (let col = 0; col < columnas; col++) {
+      const k = fila * columnas + col;
+      const azimut = ((col + 0.5) / columnas - 0.5) * 2 * Math.PI;
+      // Misma convención con la que three.js pinta un fondo equirrectangular:
+      //   u = atan2(z, x) / 2π + 0.5      v = asin(y) / π + 0.5
+      dx[k] = Math.cos(elevacion) * Math.cos(azimut);
+      dy[k] = Math.sin(elevacion);
+      dz[k] = Math.cos(elevacion) * Math.sin(azimut);
+      omega[k] = peso[k] > 0 ? Math.cos(elevacion) : 0;      // una celda sin datos no cuenta
+      lum[k] = peso[k] > 0 ? suma[k] / peso[k] : 0;
+      total += omega[k] * lum[k];
+      totalOmega += omega[k];
+      if (lum[k] > lum[brillante]) brillante = k;
+    }
+  }
+  // Piso para las celdas negras: que un parche sin datos no arrastre el promedio.
+  const piso = Math.max((total / totalOmega) * 1e-4, 1e-8);
+  let totalLog = 0;
+  for (let k = 0; k < n; k++) {
+    logLum[k] = Math.log(Math.max(lum[k], piso));
+    totalLog += omega[k] * logLum[k];
+  }
+  return { columnas, filas, lum, logLum, omega, dx, dy, dz, brillante, media: Math.exp(totalLog / totalOmega) };
+}
+
+// Luminancia que «ve» quien mira hacia (gx, gy, gz): promedio logarítmico dentro de un cono,
+// con más peso al centro. Es la lectura de un fotómetro apuntado con la cabeza.
+function medir(rejilla, gx, gy, gz, medioAnguloGrados, potencia) {
+  const cosBorde = Math.cos((medioAnguloGrados * Math.PI) / 180);
+  const { dx, dy, dz, omega, logLum } = rejilla;
+  let suma = 0, pesoTotal = 0;
+  for (let k = 0; k < logLum.length; k++) {
+    const c = dx[k] * gx + dy[k] * gy + dz[k] * gz;
+    if (c <= cosBorde) continue;
+    const t = (c - cosBorde) / (1 - cosBorde);               // 0 en el borde del cono, 1 en el centro
+    const w = omega[k] * (potencia > 0 ? Math.pow(t, potencia) : 1);
+    suma += w * logLum[k];
+    pesoTotal += w;
+  }
+  return pesoTotal > 0 ? Math.exp(suma / pesoTotal) : rejilla.media;
+}
+
+// Exposición de referencia, en pasos: la que deja la luminancia media de TODO el entorno en el gris medio.
+function evDeReferencia(rejilla, clave) {
+  return Math.log2(clave / rejilla.media);
+}
+
+// Exposición a la que hay que llegar según lo que se está mirando.
+function evObjetivo(lumVista, evRef, a) {
+  const evVista = Math.log2(a.clave / lumVista);
+  const delta = Math.min(a.evmax, Math.max(a.evmin, (evVista - evRef) * a.fuerza));
+  return evRef + delta + a.comp;
+}
+
+// Un paso de adaptación. Cerrar (hacia lo brillante) va más rápido que abrir, como el ojo.
+function adaptar(evActual, evMeta, dt, a) {
+  const tau = evMeta < evActual ? a.tclaro : a.toscuro;
+  return evActual + (evMeta - evActual) * (1 - Math.exp(-dt / Math.max(tau, 1e-3)));
+}
+
+// Hacia dónde apunta una cabeza (o cámara) con orientación q: el eje −Z girado por el cuaternión.
+function frenteDe(q) {
+  return [-2 * (q.x * q.z + q.w * q.y), -2 * (q.y * q.z - q.w * q.x), -(1 - 2 * (q.x * q.x + q.y * q.y))];
+}
+
+// Dónde va la tarjeta: a `distancia` metros frente a la cabeza, a la altura de los ojos y viéndote.
+function colocacion(cabeza, frente, distancia) {
+  let fx = frente[0], fz = frente[2];
+  const largo = Math.hypot(fx, fz);
+  if (largo < 0.01) { fx = 0; fz = -1; } else { fx /= largo; fz /= largo; }  // por si miras al cenit o al piso
+  return { x: cabeza.x + fx * distancia, y: cabeza.y + 0.05, z: cabeza.z + fz * distancia, giroY: Math.atan2(-fx, -fz) };
+}
+
+// Entorno de respaldo, por si no baja ningún .hdr: cielo, sol y piso oscuro, con valores HDR de verdad.
+function entornoDeRespaldo(ancho, alto) {
+  const datos = new Float32Array(ancho * alto * 4);
+  const solAz = -Math.PI / 2 + 0.9, solEl = 0.5;             // el sol: a un lado del frente y a media altura
+  const sx = Math.cos(solEl) * Math.cos(solAz), sy = Math.sin(solEl), sz = Math.cos(solEl) * Math.sin(solAz);
+  for (let y = 0; y < alto; y++) {
+    const el = (0.5 - (y + 0.5) / alto) * Math.PI;
+    for (let x = 0; x < ancho; x++) {
+      const az = ((x + 0.5) / ancho - 0.5) * 2 * Math.PI;
+      const vx = Math.cos(el) * Math.cos(az), vy = Math.sin(el), vz = Math.cos(el) * Math.sin(az);
+      const haciaSol = Math.max(0, vx * sx + vy * sy + vz * sz);
+      let r, g, b;
+      if (vy >= 0) {                                         // cielo: más claro en el horizonte y junto al sol
+        const h = Math.pow(1 - vy, 3);
+        const halo = 6 * Math.pow(haciaSol, 24) + 40 * Math.pow(haciaSol, 400);
+        r = 0.25 + 1.1 * h + halo; g = 0.45 + 1.2 * h + halo * 0.92; b = 0.95 + 1.0 * h + halo * 0.75;
+        if (haciaSol > 0.9986) { r += 800; g += 760; b += 640; }  // disco del sol, unos 3° de radio
+      } else {                                               // piso: oscuro, algo más claro hacia el horizonte
+        const h = Math.pow(1 + vy, 6);
+        r = 0.035 + 0.25 * h; g = 0.032 + 0.22 * h; b = 0.03 + 0.2 * h;
+      }
+      const i = (y * ancho + x) * 4;
+      datos[i] = r; datos[i + 1] = g; datos[i + 2] = b; datos[i + 3] = 1;
+    }
+  }
+  return datos;
+}
+
+// Pinta un «plano» oscuro en la imagen del entorno: un cuadrado visto desde el centro, que cubre
+// `fraccion` de toda la esfera y cuyo centro queda en la dirección `centro` (vector unitario).
+// Como va en la imagen, lo ven por igual el fondo, los reflejos, la luz y la medición de exposición.
+// `valor` es la luminancia del plano, lineal; `leer` y `escribir` pasan del formato de `datos` a un
+// número lineal y de regreso. La orilla se difumina a lo ancho de unos tres píxeles de la imagen,
+// para que no salga dentada. Devuelve cuántos píxeles tocó.
+function pintarPlano(datos, ancho, alto, centro, fraccion, valor, leer = (v) => v, escribir = (v) => v) {
+  const s = Math.sin(Math.PI * Math.min(Math.max(fraccion, 0), 0.45));
+  const lado = Math.sqrt(s / (1 - s));                       // media medida del cuadrado, visto a distancia 1
+  const suave = Math.max(0.012, (5 * Math.PI) / ancho);      // media anchura de la orilla difuminada, en las mismas unidades
+  const lleno = escribir(valor);
+  const [cx, cy, cz] = centro;
+  let ax = -cz, az = cx;                                     // un eje del cuadrado: horizontal
+  const largo = Math.hypot(ax, az);
+  if (largo < 1e-6) { ax = 1; az = 0; } else { ax /= largo; az /= largo; }
+  const bx = cy * az, by = cz * ax - cx * az, bz = -cy * ax; // el otro eje: centro × horizontal
+  const cosAz = new Float64Array(ancho), senAz = new Float64Array(ancho);
+  for (let x = 0; x < ancho; x++) {
+    const azimut = ((x + 0.5) / ancho - 0.5) * 2 * Math.PI;  // misma convención que crearRejilla
+    cosAz[x] = Math.cos(azimut); senAz[x] = Math.sin(azimut);
+  }
+  let tocados = 0;
+  for (let y = 0; y < alto; y++) {
+    const elevacion = (0.5 - (y + 0.5) / alto) * Math.PI;
+    const ce = Math.cos(elevacion), dy = Math.sin(elevacion);
+    for (let x = 0; x < ancho; x++) {
+      const dx = ce * cosAz[x], dz = ce * senAz[x];
+      const hacia = dx * cx + dy * cy + dz * cz;
+      if (hacia <= 0) continue;
+      // Qué tan adentro del cuadrado cae este píxel: positivo adentro, negativo afuera.
+      const adentro = lado - Math.max(Math.abs(dx * ax + dz * az), Math.abs(dx * bx + dy * by + dz * bz)) / hacia;
+      if (adentro <= -suave) continue;
+      const i = (y * ancho + x) * 4;
+      if (adentro >= suave) {
+        datos[i] = lleno; datos[i + 1] = lleno; datos[i + 2] = lleno;
+      } else {
+        const t = (adentro + suave) / (2 * suave), tapa = t * t * (3 - 2 * t);   // 0 en la orilla de afuera, 1 en la de adentro
+        for (let c = 0; c < 3; c++) datos[i + c] = escribir(leer(datos[i + c]) * (1 - tapa) + valor * tapa);
+      }
+      tocados++;
+    }
+  }
+  return tocados;
+}
+
+// ── Enfoque ──
+
+// Rayo (origen o, dirección unitaria d) contra un rectángulo: centro c, ejes unitarios u y v,
+// normal n y medias medidas mx, my. Devuelve la distancia al cruce, o Infinity si no lo toca.
+function rayoContraRectangulo(o, d, r) {
+  const hacia = d[0] * r.n[0] + d[1] * r.n[1] + d[2] * r.n[2];
+  if (Math.abs(hacia) < 1e-6) return Infinity;                 // el rayo corre paralelo al panel
+  const cx = r.c[0] - o[0], cy = r.c[1] - o[1], cz = r.c[2] - o[2];
+  const t = (cx * r.n[0] + cy * r.n[1] + cz * r.n[2]) / hacia;
+  if (!(t > 0.05)) return Infinity;                            // detrás de ti o pegado a la cara
+  const px = d[0] * t - cx, py = d[1] * t - cy, pz = d[2] * t - cz;
+  const x = px * r.u[0] + py * r.u[1] + pz * r.u[2];
+  const y = px * r.v[0] + py * r.v[1] + pz * r.v[2];
+  return Math.abs(x) <= r.mx && Math.abs(y) <= r.my ? t : Infinity;
+}
+
+function rayoContraEsfera(o, d, e) {
+  const cx = e.c[0] - o[0], cy = e.c[1] - o[1], cz = e.c[2] - o[2];
+  const alCentro = cx * d[0] + cy * d[1] + cz * d[2];
+  const lejosDelRayo = cx * cx + cy * cy + cz * cz - alCentro * alCentro;
+  const r2 = e.radio * e.radio;
+  if (alCentro <= 0 || lejosDelRayo > r2) return Infinity;
+  return alCentro - Math.sqrt(r2 - lejosDelRayo);
+}
+
+// A qué distancia está lo que miras, en dioptrías (1 / metros; 0 es el infinito).
+// Va un rayo al centro. Si no toca nada, ocho más a 3.5° alrededor, y si tampoco, ocho a 8°;
+// de cada anillo cuenta el cruce más cercano. Así el foco no se suelta al rozar la orilla de una
+// tarjeta, y dentro del visor perdona que los ojos no apunten justo a donde apunta la cabeza.
+function dioptriasDeLaMirada(objetivos, origen, frente, anillosGrados = [3.5, 8]) {
+  const cruce = (d) => {
+    let t = Infinity;
+    for (const ob of objetivos) t = Math.min(t, ob.radio ? rayoContraEsfera(origen, d, ob) : rayoContraRectangulo(origen, d, ob));
+    return t;
+  };
+  let t = cruce(frente);
+  if (t === Infinity) {
+    let dx = -frente[2], dz = frente[0];                       // derecha = frente × arriba
+    const largo = Math.hypot(dx, dz);
+    if (largo < 1e-3) { dx = 1; dz = 0; } else { dx /= largo; dz /= largo; }
+    const ax = -dz * frente[1], ay = dz * frente[0] - dx * frente[2], az = dx * frente[1];  // arriba = derecha × frente
+    for (const grados of anillosGrados) {
+      const abre = Math.tan((grados * Math.PI) / 180);
+      for (let k = 0; k < 8; k++) {
+        const c = Math.cos((k * Math.PI) / 4) * abre, s = Math.sin((k * Math.PI) / 4) * abre;
+        const x = frente[0] + c * dx + s * ax, y = frente[1] + s * ay, z = frente[2] + c * dz + s * az;
+        const n = Math.hypot(x, y, z);
+        t = Math.min(t, cruce([x / n, y / n, z / n]));
+      }
+      if (t !== Infinity) break;
+    }
+  }
+  return t === Infinity ? 0 : 1 / t;
+}
+
+// Cuál de los objetivos tienes al centro de la mirada: su lugar en la lista, o −1 si ninguno.
+// Usa los mismos rayos que el enfoque: el del centro y, si no toca nada, los dos anillos.
+function objetivoDeLaMirada(objetivos, origen, frente, anillosGrados = [3.5, 8]) {
+  let mejor = -1, t = Infinity;
+  const probar = (d) => {
+    for (let i = 0; i < objetivos.length; i++) {
+      const ob = objetivos[i];
+      const ti = ob.radio ? rayoContraEsfera(origen, d, ob) : rayoContraRectangulo(origen, d, ob);
+      if (ti < t) { t = ti; mejor = i; }
+    }
+  };
+  probar(frente);
+  if (mejor < 0) {
+    let dx = -frente[2], dz = frente[0];                       // derecha = frente × arriba
+    const largo = Math.hypot(dx, dz);
+    if (largo < 1e-3) { dx = 1; dz = 0; } else { dx /= largo; dz /= largo; }
+    const ax = -dz * frente[1], ay = dz * frente[0] - dx * frente[2], az = dx * frente[1];  // arriba = derecha × frente
+    for (const grados of anillosGrados) {
+      const abre = Math.tan((grados * Math.PI) / 180);
+      for (let k = 0; k < 8; k++) {
+        const c = Math.cos((k * Math.PI) / 4) * abre, s = Math.sin((k * Math.PI) / 4) * abre;
+        const x = frente[0] + c * dx + s * ax, y = frente[1] + s * ay, z = frente[2] + c * dz + s * az;
+        const n = Math.hypot(x, y, z);
+        probar([x / n, y / n, z / n]);
+      }
+      if (mejor >= 0) break;
+    }
+  }
+  return mejor;
+}
+
+// Diámetro de la pupila, en metros. Sigue a la exposición: un paso de luz es raíz de 2 en diámetro.
+// Se mueve entre la mitad y el doble de la apertura media (dos pasos para cada lado).
+function pupila(aperturaMm, iris, deltaEv) {
+  return (aperturaMm / 1000) * Math.pow(2, Math.min(1, Math.max(-1, (iris * deltaEv) / 2)));
+}
+
+// Diámetro angular (radianes) del círculo de confusión de algo que está a `distancia` metros:
+// pupila × desenfoque en dioptrías. Es la óptica de una lente delgada, vista desde la lente.
+function circuloDeConfusion(pupilaM, dioptriasFoco, distancia, tope = 0.1) {
+  return Math.min(tope, pupilaM * Math.abs(dioptriasFoco - 1 / distancia));
+}
+
+// Cuánto debe crecer el plano de una tarjeta para que le quepa su propio desenfoque, en unidades de UV.
+function margenDePanel(r, cabeza, pupilaM, dioptriasFoco) {
+  let radio = 0;
+  for (let sx = -1; sx <= 1; sx++) for (let sy = -1; sy <= 1; sy++) {
+    const x = r.c[0] + sx * r.mx * r.u[0] + sy * r.my * r.v[0] - cabeza[0];
+    const y = r.c[1] + sx * r.mx * r.u[1] + sy * r.my * r.v[1] - cabeza[1];
+    const z = r.c[2] + sx * r.mx * r.u[2] + sy * r.my * r.v[2] - cabeza[2];
+    const s = Math.hypot(x, y, z);
+    radio = Math.max(radio, 0.5 * circuloDeConfusion(pupilaM, dioptriasFoco, s) * s);
+  }
+  const cx = r.c[0] - cabeza[0], cy = r.c[1] - cabeza[1], cz = r.c[2] - cabeza[2];
+  const deFrente = Math.abs(cx * r.n[0] + cy * r.n[1] + cz * r.n[2]) / Math.max(Math.hypot(cx, cy, cz), 1e-6);
+  const m = (radio / Math.max(deFrente, 0.25)) * 1.15;        // vista de canto, el disco se estira sobre la tarjeta
+  return [m / (2 * r.mx) + 0.004, m / (2 * r.my) + 0.004];
+}
+
+// Fondo: de la sigma (radianes) del desenfoque al «backgroundBlurriness» de three.js,
+// que guarda sus niveles borrosos con sigma = (1.16 × blurriness)².
+function desenfoqueDeFondo(sigma) {
+  return Math.min(1, Math.sqrt(Math.max(sigma, 0)) / 1.16);
+}
+
+function adaptarFoco(actual, meta, dt, tau) {
+  return actual + (meta - actual) * (1 - Math.exp(-dt / Math.max(tau, 1e-3)));
+}
+
+// Palanca del control: de su lista de ejes, el horizontal. En los controles del Quest los ejes
+// 0 y 1 son de un panel táctil que no traen; la palanca va en el 2 y el 3.
+function ejeDePalanca(ejes) {
+  if (!ejes || ejes.length < 2) return 0;
+  const v = ejes.length >= 4 ? ejes[2] : ejes[0];
+  return Number.isFinite(v) ? v : 0;
+}
+
+// El otro eje de la palanca, el vertical. Empujarla hacia adelante da valores negativos.
+function ejeVerticalDePalanca(ejes) {
+  if (!ejes || ejes.length < 2) return 0;
+  const v = ejes.length >= 4 ? ejes[3] : ejes[1];
+  return Number.isFinite(v) ? v : 0;
+}
+
+// Convierte la palanca en saltos: uno por empujón, y hay que soltarla para que cuente el siguiente.
+// Devuelve +1 (a la derecha), −1 (a la izquierda) o 0.
+function pasoDePalanca(estado, x, umbral = 0.6, reposo = 0.3) {
+  const fuerza = Math.abs(x);
+  if (estado.armada && fuerza >= umbral) { estado.armada = false; return x > 0 ? 1 : -1; }
+  if (!estado.armada && fuerza <= reposo) estado.armada = true;
+  return 0;
+}
+
+// Girar la vista sin mover nada de la escena: se cambia el origen del espacio de referencia del
+// visor, al revés de como quieres girar tú. Devuelve dónde queda ese origen nuevo (posición y
+// orientación), medido en el espacio actual. Con grados > 0 giras a tu derecha. El eje pasa por
+// tu cabeza, así que te da la vuelta sin desplazarte.
+function origenParaGirar(cabeza, grados) {
+  const a = grados * Math.PI / 180, s = Math.sin(a), c = Math.cos(a);
+  return {
+    posicion: { x: cabeza.x - (c * cabeza.x + s * cabeza.z), y: 0, z: cabeza.z - (c * cabeza.z - s * cabeza.x), w: 1 },
+    orientacion: { x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) },
+  };
+}
+
+function conSigno(v) {
+  const r = Math.round(v * 10) / 10;
+  return (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r).toFixed(1);
+}
+
+// Avanzar sin mover nada de la escena: igual que el giro, se mueve el origen del espacio de
+// referencia, al revés. `frente` es hacia dónde mira tu cabeza; solo cuenta su parte horizontal, así
+// que no subes ni bajas. Con metros > 0 avanzas; con metros < 0 retrocedes. Si miras derecho al
+// cenit o al piso no hay rumbo y devuelve null.
+function origenParaAvanzar(frente, metros) {
+  const largo = Math.hypot(frente[0], frente[2]);
+  if (largo < 0.05) return null;
+  return {
+    posicion: { x: (-metros * frente[0]) / largo, y: 0, z: (-metros * frente[2]) / largo, w: 1 },
+    orientacion: { x: 0, y: 0, z: 0, w: 1 },
+  };
+}
+// </puro>
+
+
+// ─── 4. Lienzos: tarjeta de prueba y letrero de medición ────────────
+const FUENTE = 'system-ui, "Segoe UI", Roboto, "Noto Sans", sans-serif';
+const PANGRAMA = 'El veloz murciélago hindú comía feliz cardillo y kiwi';
+const RENGLONES_CM = [10, 8, 6, 4, 3, 2, 1.5, 1];  // alto de letra de cada renglón, a escala real
+
+function recortarPorPalabras(g, texto, anchoMax) {
+  const palabras = texto.split(' ');
+  while (palabras.length > 1 && g.measureText(palabras.join(' ')).width > anchoMax) palabras.pop();
+  return palabras.join(' ');
+}
+
+// Todas las tarjetas llevan el mismo diseño; cambian el rótulo y el color, para saber cuál estás viendo.
+// `anchoM` es el ancho real de la tarjeta: con él los renglones dicen su alto verdadero.
+function dibujarTarjeta({ cara, lado, acento, titulo = 'GRAVIMIND 0.2', anchoM = TARJETA.ancho,
+  pieIzquierdo = 'Gatillo: gira la tarjeta', pieDerecho = 'Tarjeta de 1.6 × 1 m, a 2 m de ti' }) {
+  const W = 2048, H = 1280, margen = 72;
+  const pxPorCm = W / (TARJETA.ancho * 100);
+  const lienzo = document.createElement('canvas');
+  lienzo.width = W; lienzo.height = H;
+  const g = lienzo.getContext('2d');
+
+  g.fillStyle = '#f4f1ea';
+  g.fillRect(0, 0, W, H);
+
+  g.fillStyle = acento;                                     // franja de encabezado
+  g.fillRect(0, 0, W, 220);
+  g.fillStyle = '#ffffff';
+  g.textBaseline = 'middle';
+  g.textAlign = 'left';
+  g.font = `700 118px ${FUENTE}`;
+  g.fillText(titulo, margen, 114);
+  g.textAlign = 'right';
+  g.font = `700 84px ${FUENTE}`;
+  g.fillText(`${cara} · ${lado}`, W - margen, 114);
+
+  const yFlecha = 312;                                      // flecha: si la cara saliera en espejo, apuntaría al revés
+  g.fillStyle = '#16181d';
+  g.fillRect(margen, yFlecha - 14, 400, 28);
+  g.beginPath();
+  g.moveTo(margen + 490, yFlecha);
+  g.lineTo(margen + 390, yFlecha - 62);
+  g.lineTo(margen + 390, yFlecha + 62);
+  g.closePath();
+  g.fill();
+  g.textAlign = 'left';
+  g.font = `600 58px ${FUENTE}`;
+  g.fillText('Esta flecha apunta a tu derecha', margen + 540, yFlecha + 2);
+
+  g.textBaseline = 'alphabetic';                            // renglones de lectura, del más grande al más chico
+  let y = 400;
+  RENGLONES_CM.forEach((cm, i) => {
+    const px = Math.round(cm * pxPorCm);
+    y += px * 1.42;
+    g.font = `700 ${px}px ${FUENTE}`;
+    g.fillStyle = acento;
+    g.fillText(String(i + 1), margen, y);
+    const x0 = margen + g.measureText(String(i + 1)).width + px * 0.55;
+    g.font = `500 ${px}px ${FUENTE}`;
+    g.fillStyle = '#16181d';
+    const cmReales = Number(((cm * anchoM) / TARJETA.ancho).toPrecision(3));
+    g.fillText(recortarPorPalabras(g, `${cmReales} cm · ${PANGRAMA}`, W - margen - x0), x0, y);
+  });
+
+  g.font = `500 46px ${FUENTE}`;                            // pie
+  g.fillStyle = '#5b6170';
+  g.textAlign = 'left';
+  g.fillText(pieIzquierdo, margen, H - 58);
+  g.textAlign = 'right';
+  g.fillText(pieDerecho, W - margen, H - 58);
+
+  g.strokeStyle = acento;
+  g.lineWidth = 14;
+  g.strokeRect(7, 7, W - 14, H - 14);
+  return lienzo;
+}
+
+function reducirLienzo(origen, ancho, alto) {
+  const lienzo = document.createElement('canvas');
+  lienzo.width = ancho; lienzo.height = alto;
+  lienzo.getContext('2d').drawImage(origen, 0, 0, ancho, alto);
+  return lienzo;
+}
+
+const HUD = { W: 1024, H: 192 };
+function dibujarHud(g, { titulo, delta, meta, pie, telemetria = '' }) {
+  const { W, H } = HUD;
+  g.fillStyle = '#0b1020';
+  g.fillRect(0, 0, W, H);
+  g.textBaseline = 'alphabetic';
+  g.textAlign = 'left';
+  g.fillStyle = '#e9edf7';
+  g.font = `700 52px ${FUENTE}`;
+  g.fillText(titulo, 36, 70);
+  if (telemetria) {                                         // renglón chico bajo el título
+    g.fillStyle = '#9aa6c4';
+    g.font = `500 27px ${FUENTE}`;
+    g.fillText(recortarPorPalabras(g, telemetria, 580), 36, 110);
+  }
+
+  if (delta !== null) {                                     // medidor: izquierda cierra, derecha abre
+    const x0 = 640, x1 = W - 44, yM = 58;
+    const aX = (v) => x0 + ((Math.min(AJUSTES.evmax, Math.max(AJUSTES.evmin, v)) - AJUSTES.evmin) / (AJUSTES.evmax - AJUSTES.evmin || 1)) * (x1 - x0);
+    g.strokeStyle = '#3a4670';
+    g.lineWidth = 6;
+    g.beginPath(); g.moveTo(x0, yM); g.lineTo(x1, yM); g.stroke();
+    g.beginPath(); g.moveTo(aX(0), yM - 20); g.lineTo(aX(0), yM + 20); g.stroke();
+    g.strokeStyle = '#9aa6c4';                              // a dónde va
+    g.lineWidth = 4;
+    g.beginPath(); g.arc(aX(meta), yM, 15, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = '#ffb454';                                // dónde está
+    g.beginPath(); g.arc(aX(delta), yM, 10, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#9aa6c4';
+    g.font = `500 26px ${FUENTE}`;
+    g.fillText('cierra', x0, yM + 54);
+    g.textAlign = 'right';
+    g.fillText('abre', x1, yM + 54);
+    g.textAlign = 'left';
+  }
+
+  g.fillStyle = '#9aa6c4';
+  g.font = `500 32px ${FUENTE}`;
+  g.fillText(recortarPorPalabras(g, pie, W - 72), 36, 150);
+}
+
+
+// ─── 5. Escena y entorno HDR ────────────────────────────────────────
+let THREE = null, RGBELoader = null;
+let renderer, escena, camara;
+let ancla, tarjeta, cerca, lejos, muyLejos, letrero, marca, texturaHud, lienzoHud;
+let entorno = null;        // { textura, nombre, deRespaldo, ancho }
+let rejilla = null;        // luminancias del entorno, para medir
+let evRef = 0;             // exposición media del entorno, en pasos
+let ev = 0, evMeta = 0;    // exposición actual y a la que va
+let lumVista = 0;
+let saltarAdaptacion = true;
+
+// Enfoque. Todo se lleva en dioptrías (1 / metros): ahí el ojo y las lentes se portan parejo.
+let focoActivo = false;                      // el desenfoque está funcionando
+let focoFallo = null;                        // motivo, si un sombreador no compiló
+let dioptrias = 0.5, dioptriasMeta = 0.5;    // a qué distancia se enfoca y a cuál va
+let pupilaM = 0;                             // diámetro de la pupila, en metros
+let saltarFoco = true;
+let fondoBorroso = false;
+const paneles = [];                          // tarjetas que se desenfocan
+const objetivos = [];                        // todo lo que el autoenfoque puede tocar
+const focoComun = { uDioptrias: { value: 0.5 }, uApertura: { value: 0 }, uGanancia: { value: 1 } };
+
+// Sombreador de las tarjetas. El desenfoque se hace DENTRO de la textura de cada tarjeta:
+// un disco de tomas sobre los mipmaps, del tamaño que dicta la óptica. El plano crece lo justo
+// para que el borde también se difumine. (Los comentarios de GLSL van sin acentos a propósito.)
+const VERTICE_PANEL = /* glsl */`
+uniform vec2 uMargen;      // cuanto crece el plano por lado, en unidades de UV
+varying vec2 vUv;
+varying vec3 vVista;
+
+void main() {
+  vec2 escala = vec2(1.0) + 2.0 * uMargen;
+  vUv = (uv - 0.5) * escala + 0.5;
+  vec4 enVista = modelViewMatrix * vec4(position.xy * escala, position.z, 1.0);
+  vVista = enVista.xyz;
+  gl_Position = projectionMatrix * enVista;
+}
+`;
+
+const FRAGMENTO_PANEL = /* glsl */`
+uniform sampler2D map;
+uniform vec2 uTam;         // tamano de la textura, en texeles
+uniform float uGanancia;   // luz propia de la tarjeta
+uniform float uDioptrias;  // 1 / distancia de enfoque; 0 = infinito
+uniform float uApertura;   // diametro de la pupila, en metros; 0 = sin desenfoque
+varying vec2 vUv;
+varying vec3 vVista;
+
+const int TOMAS = 12;
+const float TOPE = 0.1;    // circulo de confusion maximo, en radianes
+
+// Fraccion de una toma (un cuadrito de medio lado "medio") que cae dentro de la imagen.
+float dentro(vec2 uv, vec2 medio) {
+  vec2 a = clamp((uv + medio) / (2.0 * medio), 0.0, 1.0);
+  vec2 b = clamp((1.0 - uv + medio) / (2.0 * medio), 0.0, 1.0);
+  return a.x * a.y * b.x * b.y;
+}
+
+void main() {
+  float distancia = length(vVista);
+  vec3 rumbo = vVista / distancia;
+
+  // Angulo que cubre un pixel aqui, en cada eje de la pantalla. Sale de las derivadas,
+  // asi que vale para cada ojo, cualquier proyeccion y cualquier resolucion.
+  float radX = max(length(dFdx(rumbo)), 1e-7);
+  float radY = max(length(dFdy(rumbo)), 1e-7);
+  vec2 duvX = dFdx(vUv);
+  vec2 duvY = dFdy(vUv);
+  vec2 medioPixel = max(0.5 * (abs(duvX) + abs(duvY)), vec2(1e-7));
+
+  vec4 nitida = vec4(texture2D(map, clamp(vUv, 0.0, 1.0)).rgb, dentro(vUv, medioPixel));
+  vec4 color = nitida;
+
+  // Optica: diametro angular del circulo de confusion = pupila x desenfoque en dioptrias.
+  float beta = min(TOPE, uApertura * abs(uDioptrias - 1.0 / distancia));
+  float radioX = 0.5 * beta / radX;    // radio del desenfoque, en pixeles
+  float radioY = 0.5 * beta / radY;
+  float radio = max(radioX, radioY);
+
+  if (radio > 0.5) {
+    // Un disco de tomas; cada una lee el nivel de mipmap que cubre su parte del disco.
+    float paso = 2.0 / sqrt(float(TOMAS));
+    vec2 texelX = duvX * uTam;
+    vec2 texelY = duvY * uTam;
+    float nivelBase = 0.5 * log2(max(max(dot(texelX, texelX), dot(texelY, texelY)), 1e-12));
+    float nivel = max(nivelBase + log2(max(paso * radio, 1.0)), 0.0);
+    vec2 medio = 0.5 * paso * (abs(duvX) * radioX + abs(duvY) * radioY) + medioPixel;
+    vec3 suma = vec3(0.0);
+    float peso = 0.0;
+    for (int i = 0; i < TOMAS; i++) {
+      // Dos anillos, de 4 y de 8 tomas, cada toma con la misma porcion del disco. Van en pares
+      // opuestos: asi la imagen desenfocada no se corre de lugar.
+      float r = i < 4 ? 0.408 : 0.816;
+      float a = i < 4 ? float(i) * 1.5707963 : (float(i - 4) + 0.5) * 0.7853982;
+      vec2 uv = vUv + duvX * (r * cos(a) * radioX) + duvY * (r * sin(a) * radioY);
+      float w = dentro(uv, medio);
+      suma += w * textureLod(map, clamp(uv, 0.0, 1.0), nivel).rgb;
+      peso += w;
+    }
+    vec4 borrosa = vec4(suma / max(peso, 1e-4), peso / float(TOMAS));
+    color = mix(nitida, borrosa, smoothstep(0.5, 1.5, radio));
+  }
+
+  if (color.a < 0.004) discard;
+  gl_FragColor = vec4(color.rgb * uGanancia, color.a);
+  // La misma curva de tonos y la misma exposicion que todo lo demas.
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+const TONOS = {
+  neutral: 'NeutralToneMapping', aces: 'ACESFilmicToneMapping', agx: 'AgXToneMapping',
+  reinhard: 'ReinhardToneMapping', cineon: 'CineonToneMapping', lineal: 'LinearToneMapping',
+};
+
+function crearRenderer() {
+  renderer = new THREE.WebGLRenderer({ canvas: $('lienzo'), antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  if (!(AJUSTES.tono in TONOS)) {
+    anotar(`Curva de tonos «${AJUSTES.tono}» desconocida; uso «neutral»`, 'aviso');
+    AJUSTES.tono = 'neutral';
+  }
+  renderer.toneMapping = THREE[TONOS[AJUSTES.tono]];
+  renderer.xr.enabled = true;
+  renderer.xr.setFoveation(0);                     // sin rebajar la resolución en las orillas: aquí importa leer
+  renderer.xr.setFramebufferScaleFactor(AJUSTES.escala);
+  renderer.xr.addEventListener('sessionend', alTerminar);
+  // Si un sombreador no compila en este equipo, que se sepa en la página y no solo en la consola.
+  renderer.debug.onShaderError = (gl, programa, vertice, fragmento) => {
+    const detalle = (gl.getShaderInfoLog(fragmento) || gl.getShaderInfoLog(vertice) || gl.getProgramInfoLog(programa) || 'sin detalle').trim().split('\n')[0];
+    anotar(`Un sombreador no compiló: ${detalle}`, 'error');
+    if (focoActivo) focoFallo = 'un sombreador no compiló en este equipo';
+  };
+
+  escena = new THREE.Scene();
+  camara = new THREE.PerspectiveCamera(FOV_2D, 16 / 9, 0.05, 500);
+  camara.rotation.order = 'YXZ';
+  camara.position.set(0, ALTURA_2D, 0);
+}
+
+function candidatosHdr(valor) {
+  // Con «/» o terminado en .hdr se toma como ruta o URL tuya; si no, como nombre de los de ejemplo.
+  if (valor.includes('/') || valor.toLowerCase().endsWith('.hdr')) return [valor];
+  return BASES_HDR.map((base) => `${base}${valor}.hdr`);
+}
+
+function texturaEquirrectangular(datosMedioFlotante, ancho, alto) {
+  const t = new THREE.DataTexture(datosMedioFlotante, ancho, alto, THREE.RGBAFormat, THREE.HalfFloatType);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  t.colorSpace = THREE.LinearSRGBColorSpace;      // lineal: así three.js le aplica al fondo la misma exposición
+  t.minFilter = THREE.LinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = false;
+  t.flipY = true;                                 // la fila 0 de los datos es el cenit
+  t.needsUpdate = true;
+  return t;
+}
+
+// El plano negro: una bandera grande y oscura pintada en el entorno, alta y del lado contrario a lo
+// más brillante, para que la exposición tenga a dónde abrirse. Queda seis pasos abajo de la
+// luminancia media. La exposición de referencia sigue siendo la del entorno sin el plano: así todo
+// lo demás se ve igual que antes de ponerlo.
+function ponerPlano(datos, ancho, alto, leer, escribir) {
+  if (!(AJUSTES.plano > 0)) return;
+  const media = rejilla.media, b = rejilla.brillante, el = (AJUSTES.planoel * Math.PI) / 180;
+  let hx = -rejilla.dx[b], hz = -rejilla.dz[b];              // en horizontal, del lado contrario a lo más brillante
+  const largo = Math.hypot(hx, hz);
+  if (largo < 1e-3) { hx = 0; hz = -1; } else { hx /= largo; hz /= largo; }
+  pintarPlano(datos, ancho, alto, [Math.cos(el) * hx, Math.sin(el), Math.cos(el) * hz], AJUSTES.plano, media / 64, leer, escribir);
+  rejilla = crearRejilla(datos, ancho, alto, leer);          // la medición sí ve el plano
+  rejilla.media = media;
+  anotar(`Plano negro pintado en el entorno: cubre ${Math.round(AJUSTES.plano * 100)} % de todo, centrado a ${AJUSTES.planoel}° de altura, del lado contrario a lo más brillante. Se quita con ?plano=0.`);
+}
+
+async function cargarEntorno() {
+  for (const url of candidatosHdr(AJUSTES.hdr)) {
+    try {
+      const respuesta = await fetch(url, 'timeout' in AbortSignal ? { signal: AbortSignal.timeout(25000) } : undefined);
+      if (!respuesta.ok) throw new Error(`HTTP ${respuesta.status}`);
+      const hdr = new RGBELoader().parse(await respuesta.arrayBuffer());
+      if (!hdr?.data || hdr.data.length !== hdr.width * hdr.height * 4) throw new Error('el archivo no trae el formato esperado');
+      const leer = (v) => THREE.DataUtils.fromHalfFloat(v);
+      rejilla = crearRejilla(hdr.data, hdr.width, hdr.height, leer);
+      ponerPlano(hdr.data, hdr.width, hdr.height, leer, (v) => THREE.DataUtils.toHalfFloat(v));
+      const nombre = url.split('/').pop().replace(/\.hdr$/i, '');
+      const origen = /^https?:/i.test(url) ? ` · de ${new URL(url).host}` : ' · de este sitio';
+      marcar('c-hdr', 'ok', `${nombre} · ${hdr.width} × ${hdr.height}${origen}`);
+      return { textura: texturaEquirrectangular(hdr.data, hdr.width, hdr.height), nombre, deRespaldo: false, ancho: hdr.width };
+    } catch (err) {
+      anotar(`Entorno: no se pudo con ${url} (${err.message})`, 'aviso');
+    }
+  }
+  // Ninguno bajó: se genera uno, para que la exposición se pueda probar de todos modos.
+  const ancho = 512, alto = 256;
+  const flotantes = entornoDeRespaldo(ancho, alto);
+  rejilla = crearRejilla(flotantes, ancho, alto, (v) => v);
+  ponerPlano(flotantes, ancho, alto, (v) => v, (v) => v);
+  const medios = new Uint16Array(flotantes.length);
+  for (let i = 0; i < flotantes.length; i++) medios[i] = THREE.DataUtils.toHalfFloat(flotantes[i]);
+  marcar('c-hdr', 'duda', 'no bajó ningún .hdr; estás viendo un entorno de respaldo generado');
+  return { textura: texturaEquirrectangular(medios, ancho, alto), nombre: 'respaldo generado', deRespaldo: true, ancho };
+}
+
+// Un panel que se ve por los dos lados y se lee al derecho desde ambos: dos caras espalda con espalda.
+// Con la misma textura en las dos sirve tal cual para imágenes importadas.
+// Con `enfocable`, la tarjeta entra al enfoque: se desenfoca según su distancia y el autoenfoque la puede tocar.
+function crearPanelDosCaras(ancho, alto, frente, reverso = frente, { ganancia = 1, conExposicion = true, enfocable = false } = {}) {
+  const grupo = new THREE.Group();
+  const geometria = new THREE.PlaneGeometry(ancho, alto);
+  const panel = enfocable ? { grupo, ganancia, uMargen: { value: new THREE.Vector2(0.004, 0.004) }, caras: [] } : null;
+  for (const [textura, giroY] of [[frente, 0], [reverso, Math.PI]]) {
+    const material = panel && focoActivo ? materialConFoco(textura, panel.uMargen) : materialSimple(textura, ganancia, conExposicion);
+    const cara = new THREE.Mesh(geometria, material);
+    cara.rotation.y = giroY;                       // la segunda cara mira hacia atrás, así no sale en espejo
+    grupo.add(cara);
+    if (panel) {
+      cara.frustumCulled = false;                  // el plano crece al desenfocarse: que no se descarte por su tamaño original
+      panel.caras.push({ malla: cara, textura });
+    }
+  }
+  if (panel) {
+    panel.objetivo = nuevoObjetivo(grupo, ancho / 2, alto / 2);
+    paneles.push(panel);
+  }
+  return grupo;
+}
+
+function materialSimple(textura, ganancia, conExposicion) {
+  const material = new THREE.MeshBasicMaterial({ map: textura, side: THREE.FrontSide, toneMapped: conExposicion });
+  material.color.setScalar(ganancia);
+  return material;
+}
+
+function materialConFoco(textura, uMargen) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      map: { value: textura },
+      uTam: { value: new THREE.Vector2(textura.image.width, textura.image.height) },
+      uMargen,                                     // propio de cada tarjeta
+      uGanancia: focoComun.uGanancia,              // los otros tres los comparten todas
+      uDioptrias: focoComun.uDioptrias,
+      uApertura: focoComun.uApertura,
+    },
+    vertexShader: VERTICE_PANEL,
+    fragmentShader: FRAGMENTO_PANEL,
+    transparent: true,                             // el borde difuminado se mezcla con lo de atrás
+    side: THREE.FrontSide,
+  });
+}
+
+// Un rectángulo (o esfera) que el autoenfoque puede tocar. Sus datos se leen del objeto en cada cuadro.
+function nuevoObjetivo(objeto, mx, my) {
+  const objetivo = { objeto, mx, my, c: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0], n: [0, 0, 1] };
+  objetivos.push(objetivo);
+  return objetivo;
+}
+
+function leerObjetivos() {
+  escena.updateMatrixWorld();
+  for (const ob of objetivos) {
+    const e = ob.objeto.matrixWorld.elements;
+    ob.c[0] = e[12]; ob.c[1] = e[13]; ob.c[2] = e[14];
+    if (ob.radio) continue;
+    ob.u[0] = e[0]; ob.u[1] = e[1]; ob.u[2] = e[2];
+    ob.v[0] = e[4]; ob.v[1] = e[5]; ob.v[2] = e[6];
+    ob.n[0] = e[8]; ob.n[1] = e[9]; ob.n[2] = e[10];
+  }
+}
+
+// Si el desenfoque no puede funcionar, las tarjetas vuelven al material sencillo de la versión 0.1.
+function apagarFoco(motivo) {
+  focoActivo = false;
+  for (const p of paneles) for (const c of p.caras) {
+    c.malla.material.dispose();
+    c.malla.material = materialSimple(c.textura, p.ganancia, true);
+  }
+  escena.backgroundBlurriness = 0;
+  marcar('c-foco', 'falla', motivo);
+  anotar(`Desenfoque apagado: ${motivo}. Las tarjetas se ven como en la versión 0.1.`, 'aviso');
+}
+
+// Coloca una tarjeta a cierta distancia y rumbo de ti (grados; azimut positivo = a tu derecha), viéndote.
+function ubicar(grupo, distancia, azimut, elevacion) {
+  const az = (azimut * Math.PI) / 180, el = (elevacion * Math.PI) / 180;
+  const x = distancia * Math.cos(el) * Math.sin(az);
+  const y = -0.05 + distancia * Math.sin(el);     // tus ojos quedan 5 cm abajo del centro de la tarjeta principal
+  const z = DISTANCIA - distancia * Math.cos(el) * Math.cos(az);
+  grupo.position.set(x, y, z);
+  grupo.rotation.set(0, Math.atan2(-x, DISTANCIA - z), 0);
+}
+
+function texturaDeLienzo(lienzo) {
+  const t = new THREE.CanvasTexture(lienzo);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return t;
+}
+
+function crearObjetos() {
+  escena.background = entorno.textura;
+  escena.environment = entorno.textura;            // la misma imagen ilumina la geometría (IBL)
+
+  evRef = evDeReferencia(rejilla, AJUSTES.clave);
+  ev = evMeta = evRef + AJUSTES.comp;
+
+  ancla = new THREE.Group();                       // todo lo que aparece frente a ti cuelga de aquí
+  escena.add(ancla);
+
+  // Tarjeta: luz propia, calibrada contra el entorno para que su blanco quede en `blanco`
+  // con la exposición media. De ahí en adelante se cierra y se abre con todo lo demás.
+  const ganancia = AJUSTES.blanco / Math.pow(2, evRef);
+  focoActivo = Boolean(AJUSTES.foco);
+  focoComun.uGanancia.value = ganancia;
+  tarjeta = crearPanelDosCaras(
+    TARJETA.ancho, TARJETA.alto,
+    texturaDeLienzo(dibujarTarjeta({ cara: 'CARA A', lado: 'FRENTE', acento: '#d9480f' })),
+    texturaDeLienzo(dibujarTarjeta({ cara: 'CARA B', lado: 'REVERSO', acento: '#0b7285' })),
+    { ganancia, enfocable: true },
+  );
+  ancla.add(tarjeta);
+
+  // Esferas de referencia, iluminadas solo por el entorno: una cromada y una gris mate.
+  // El reflejo de la cromada debe verse igual de brillante que el fondo, siempre.
+  const esfera = new THREE.SphereGeometry(0.1, 48, 32);
+  const cromo = new THREE.Mesh(esfera, new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0 }));
+  const gris = new THREE.Mesh(esfera, new THREE.MeshStandardMaterial({ color: 0x777777, metalness: 0, roughness: 1 }));
+  cromo.position.set(-0.68, -0.66, 0.05);
+  gris.position.set(0.68, -0.66, 0.05);
+  ancla.add(cromo, gris);
+  objetivos.push({ objeto: cromo, radio: 0.1, c: [0, 0, 0] }, { objeto: gris, radio: 0.1, c: [0, 0, 0] });
+
+  // Letrero de medición: es un instrumento, por eso NO pasa por la exposición.
+  lienzoHud = document.createElement('canvas');
+  lienzoHud.width = HUD.W; lienzoHud.height = HUD.H;
+  texturaHud = texturaDeLienzo(lienzoHud);
+  letrero = crearPanelDosCaras(1.0, 1.0 * HUD.H / HUD.W, texturaHud, texturaHud, { conExposicion: false });
+  letrero.position.set(0, -0.66, 0.002);          // 2 mm al frente: el borde difuminado de la tarjeta no pelea con él
+  ancla.add(letrero);
+  nuevoObjetivo(letrero, 0.5, 0.5 * HUD.H / HUD.W);  // no se desenfoca, pero al mirarlo el foco se queda a su distancia
+
+  // Dos tarjetas más, una cerca y una lejos, para ver el foco ir y venir. Llevan la misma imagen por los dos lados.
+  // Miden lo mismo a la vista (unos 18° de ancho) aunque una sea diez veces más grande que la otra.
+  const imagenCerca = texturaDeLienzo(reducirLienzo(dibujarTarjeta({
+    cara: 'CERCA', lado: '0.9 m', acento: '#5f3dc4', titulo: 'ENFOQUE', anchoM: 0.28,
+    pieIzquierdo: '', pieDerecho: 'Tarjeta de 0.28 × 0.175 m, a 0.9 m de ti',
+  }), 1024, 640));
+  cerca = crearPanelDosCaras(0.28, 0.175, imagenCerca, imagenCerca, { ganancia, enfocable: true });
+  ubicar(cerca, 0.9, -31.5, -6);
+  const imagenLejos = texturaDeLienzo(reducirLienzo(dibujarTarjeta({
+    cara: 'LEJOS', lado: '9 m', acento: '#2b8a3e', titulo: 'ENFOQUE', anchoM: 2.8,
+    pieIzquierdo: '', pieDerecho: 'Tarjeta de 2.8 × 1.75 m, a 9 m de ti',
+  }), 1024, 640));
+  lejos = crearPanelDosCaras(2.8, 1.75, imagenLejos, imagenLejos, { ganancia, enfocable: true });
+  ubicar(lejos, 9, 31.5, 5);
+  // Y una cuarta, a 25 m y más a la derecha: del mismo tamaño a la vista que las otras dos.
+  const imagenMuyLejos = texturaDeLienzo(reducirLienzo(dibujarTarjeta({
+    cara: 'MUY LEJOS', lado: '25 m', acento: '#9c6b00', titulo: 'ENFOQUE', anchoM: 7.8,
+    pieIzquierdo: '', pieDerecho: 'Tarjeta de 7.8 × 4.9 m, a 25 m de ti',
+  }), 1024, 640));
+  muyLejos = crearPanelDosCaras(7.8, 4.875, imagenMuyLejos, imagenMuyLejos, { ganancia, enfocable: true });
+  ubicar(muyLejos, 25, 51, 5);
+  ancla.add(cerca, lejos, muyLejos);
+
+  // Aro de calibración: señala la celda más brillante según la medición.
+  marca = new THREE.Mesh(
+    new THREE.RingGeometry(1.75, 2.0, 64),
+    new THREE.MeshBasicMaterial({ color: 0xff2fd6, side: THREE.DoubleSide, toneMapped: false }),
+  );
+  escena.add(marca);
+
+  // Todas las tarjetas se pueden voltear; cada una recuerda hacia dónde miraba.
+  for (const grupo of [tarjeta, cerca, lejos, muyLejos]) hacerVolteable(grupo);
+
+  crearVineta();
+  colocarPorDefecto();
+}
+
+// Viñeta de comodidad: cuando la vista salta, la orilla se oscurece un instante y se vuelve a abrir.
+// Es un plano negro pegado a tu cabeza, con un hueco al centro. Va lejos y encima de todo, y solo se
+// dibuja mientras dura el efecto. Usa un material de los que ya trae three.js, sin sombreador propio.
+const VINETA = { libre: 20, negra: 40, cubre: 75, lejos: 10 };  // grados desde el centro de la vista; metros
+let vineta = null, vinetaDesde = -Infinity;
+
+function crearVineta() {
+  const lado = 512, lienzo = document.createElement('canvas');
+  lienzo.width = lienzo.height = lado;
+  const g = lienzo.getContext('2d');
+  const tangente = (grados) => Math.tan((grados * Math.PI) / 180);
+  const radio = (grados) => (lado / 2) * tangente(grados) / tangente(VINETA.cubre);
+  const degradado = g.createRadialGradient(lado / 2, lado / 2, radio(VINETA.libre), lado / 2, lado / 2, radio(VINETA.negra));
+  degradado.addColorStop(0, '#000000');            // este mapa se lee como opacidad: negro no tapa, blanco tapa
+  degradado.addColorStop(1, '#ffffff');
+  g.fillStyle = degradado;
+  g.fillRect(0, 0, lado, lado);
+  const medio = VINETA.lejos * tangente(VINETA.cubre);
+  vineta = new THREE.Mesh(
+    new THREE.PlaneGeometry(2 * medio, 2 * medio),
+    new THREE.MeshBasicMaterial({
+      color: 0x000000, alphaMap: new THREE.CanvasTexture(lienzo), transparent: true, opacity: 0,
+      depthTest: false, depthWrite: false, toneMapped: false,
+    }),
+  );
+  vineta.position.set(0, 0, -VINETA.lejos);
+  vineta.renderOrder = 999;
+  vineta.frustumCulled = false;
+  vineta.visible = false;
+  camara.add(vineta);
+  escena.add(camara);                              // lo que cuelga de la cámara solo se dibuja si la cámara está en la escena
+}
+
+function actualizarVineta(ahora) {
+  const t = AJUSTES.vineta > 0 ? (ahora - vinetaDesde) / (AJUSTES.vineta * 1000) : 1;
+  const fuerza = t >= 1 ? 0 : 1 - t * t * (3 - 2 * t);       // de golpe al saltar, y se abre suave
+  vineta.visible = fuerza > 0.004;
+  vineta.material.opacity = fuerza;
+}
+
+function colocarPorDefecto() {
+  ancla.position.set(0, ALTURA_2D + 0.05, -DISTANCIA);
+  ancla.rotation.set(0, 0, 0);
+}
+
+function colocar(cabeza, orientacion) {
+  const c = colocacion(cabeza, frenteDe(orientacion), DISTANCIA);
+  ancla.position.set(c.x, c.y, c.z);
+  ancla.rotation.set(0, c.giroY, 0);
+}
+
+
+// ─── 6. Cuadro a cuadro ─────────────────────────────────────────────
+// Cada tarjeta lleva su propio giro. Da media vuelta la que tienes al centro de la mirada, con el
+// gatillo o, en la vista previa, con un toque. Si no miras ninguna, gira la de en medio.
+const giro = { cuenta: 0 };
+const volteables = [];      // { grupo, base, desde, hasta, actual, inicio }
+const DURACION_GIRO = 700;  // milisegundos
+const ultimaMirada = { origen: [0, ALTURA_2D, 0], frente: [0, 0, -1] };
+
+function hacerVolteable(grupo) {
+  const v = { grupo, base: grupo.rotation.y, desde: 0, hasta: 0, actual: 0, inicio: -Infinity };
+  paneles.find((p) => p.grupo === grupo).objetivo.voltea = v;
+  volteables.push(v);
+}
+
+function girarTarjeta() {
+  leerObjetivos();
+  const v = objetivos[objetivoDeLaMirada(objetivos, ultimaMirada.origen, ultimaMirada.frente)]?.voltea ?? volteables[0];
+  v.desde = v.actual;
+  v.hasta += Math.PI;
+  v.inicio = performance.now();
+  giro.cuenta++;
+}
+
+function actualizarGiro(ahora) {
+  for (const v of volteables) {
+    const t = Math.min((ahora - v.inicio) / DURACION_GIRO, 1);
+    const suave = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    v.actual = v.desde + (v.hasta - v.desde) * suave;
+    v.grupo.rotation.y = v.base + v.actual;
+  }
+}
+
+// Telemetría: cuadros por segundo, el cuadro más largo y cuántos se perdieron, en ventanas de un
+// segundo. Un cuadro que tarda el doble de lo esperado cuenta como uno perdido; el triple, dos.
+const tele = { desde: performance.now(), n: 0, peor: 0, caidos: 0, tipico: 0, cps: 0, texto: '' };
+
+function medirCuadro(dtMs, ahora) {
+  tele.n++;
+  if (dtMs > tele.peor) tele.peor = dtMs;
+  const esperado = sesion?.tasa ? 1000 / sesion.tasa : tele.tipico;   // el visor dice su ritmo; si no, el de la ventana anterior
+  if (esperado > 0 && !(sesion && sesion.cuadros === 0)) {            // la pausa al entrar al visor no cuenta
+    const perdidos = Math.max(0, Math.round(dtMs / esperado) - 1);
+    tele.caidos += perdidos;
+    if (sesion) sesion.caidos += perdidos;
+  }
+  const lapso = ahora - tele.desde;
+  if (lapso < 1000) return;
+  tele.cps = (tele.n * 1000) / lapso;
+  tele.tipico = lapso / tele.n;
+  tele.texto = `${Math.round(tele.cps)} cuadros/s · peor ${Math.round(tele.peor)} ms · perdidos ${tele.caidos}`;
+  tele.desde = ahora; tele.n = 0; tele.peor = 0; tele.caidos = 0;
+}
+
+function exposicionFija() {
+  return !AJUSTES.auto || Boolean(sesion?.passthrough);   // en passthrough no hay fondo HDR que medir
+}
+
+function actualizarExposicion(dt, frente) {
+  if (exposicionFija()) {
+    ev = evMeta = evRef + AJUSTES.comp;
+  } else {
+    lumVista = medir(rejilla, frente[0], frente[1], frente[2], AJUSTES.campo, AJUSTES.centro);
+    evMeta = evObjetivo(lumVista, evRef, AJUSTES);
+    ev = saltarAdaptacion ? evMeta : adaptar(ev, evMeta, dt, AJUSTES);
+    saltarAdaptacion = false;
+  }
+  renderer.toneMappingExposure = Math.pow(2, ev);  // un solo número para fondo y geometría
+  if (sesion && !sesion.passthrough) {
+    const delta = ev - evRef - AJUSTES.comp;
+    sesion.evMin = Math.min(sesion.evMin, delta);
+    sesion.evMax = Math.max(sesion.evMax, delta);
+  }
+}
+
+// Enfoque: a qué distancia está lo que miras, con qué pupila, y cuánto se desenfoca cada cosa.
+function actualizarEnfoque(dt, cabeza, frente) {
+  if (focoFallo) { apagarFoco(focoFallo); focoFallo = null; }
+  if (!focoActivo) return;
+  leerObjetivos();
+  const origen = [cabeza.x, cabeza.y, cabeza.z];
+  dioptriasMeta = dioptriasDeLaMirada(objetivos, origen, frente);
+  dioptrias = saltarFoco ? dioptriasMeta : adaptarFoco(dioptrias, dioptriasMeta, dt, AJUSTES.tfoco);
+  saltarFoco = false;
+  // El iris es el mismo de la exposición: con mucha luz se cierra y todo sale más nítido.
+  pupilaM = pupila(AJUSTES.apertura, AJUSTES.iris, exposicionFija() ? 0 : ev - evRef - AJUSTES.comp);
+  focoComun.uDioptrias.value = dioptrias;
+  focoComun.uApertura.value = pupilaM;
+  for (const p of paneles) {
+    const m = margenDePanel(p.objetivo, origen, pupilaM, dioptrias);
+    p.uMargen.value.set(m[0], m[1]);
+  }
+  // El fondo está en el infinito. Solo se desenfoca cuando haría falta más borrosidad de la que
+  // el entorno ya trae por su resolución (medio texel). Hay un umbral para entrar y otro, más bajo,
+  // para salir: así no parpadea, y al enfocar a 2 m con la pupila media el fondo queda como estaba.
+  const sigma = circuloDeConfusion(pupilaM, dioptrias, Infinity) / 4;
+  const umbral = Math.PI / entorno.ancho;
+  fondoBorroso = sigma > umbral * (fondoBorroso ? 1.25 : 1.6);
+  escena.backgroundBlurriness = fondoBorroso ? desenfoqueDeFondo(sigma) : 0;
+}
+
+function actualizarMarca(cabeza) {
+  marca.visible = Boolean(AJUSTES.marca) && !sesion?.passthrough;
+  if (!marca.visible) return;
+  const k = rejilla.brillante, lejos = 30;        // se mueve con tu cabeza, como si estuviera en el infinito
+  marca.position.set(cabeza.x + rejilla.dx[k] * lejos, cabeza.y + rejilla.dy[k] * lejos, cabeza.z + rejilla.dz[k] * lejos);
+  marca.lookAt(cabeza.x, cabeza.y, cabeza.z);
+}
+
+function pintarHud() {
+  const fija = exposicionFija();
+  const delta = ev - evRef - AJUSTES.comp;
+  const modo = !sesion ? 'vista previa' : sesion.passthrough ? 'passthrough' : 'VR';
+  dibujarHud(lienzoHud.getContext('2d'), {
+    titulo: fija ? 'Exposición fija' : `Exposición ${conSigno(delta)} pasos`,
+    delta: fija ? null : delta,
+    meta: evMeta - evRef - AJUSTES.comp,
+    pie: focoActivo
+      ? `Foco ${dioptrias < 0.02 ? 'al infinito' : `a ${(1 / dioptrias).toFixed(1)} m`} · iris ${Math.round(pupilaM * 1000)} mm · ${modo}`
+      : `${entorno.nombre} · tono ${AJUSTES.tono} · ${modo}`,
+    telemetria: tele.texto,
+  });
+  texturaHud.needsUpdate = true;
+}
+
+// Dentro del visor, la palanca de cualquier control mueve la vista por saltos, que marea menos que
+// un movimiento continuo: a los lados gira, y hacia adelante o hacia atrás avanza o retrocede hacia
+// donde mira tu cabeza. La escena no se toca: cambia el espacio de referencia, así que el fondo, las
+// tarjetas, la medición y el foco se mueven juntos. El salto se ve a partir del cuadro siguiente.
+function girarVista(frame, espacio, cabeza, orientacion) {
+  if ((!AJUSTES.giro && !AJUSTES.paso) || sesion.sinGiro) return;
+  let x = 0, y = 0;
+  for (const fuente of frame.session?.inputSources ?? []) {
+    const ejes = fuente.gamepad?.axes;
+    if (ejes && ejes.length >= 2) sesion.palanca.vista = true;
+    const vx = ejeDePalanca(ejes), vy = ejeVerticalDePalanca(ejes);
+    if (Math.abs(vx) > Math.abs(x)) x = vx;
+    if (Math.abs(vy) > Math.abs(y)) y = vy;
+  }
+  // Manda el eje que más se empuja: o giras o avanzas, nunca las dos cosas en el mismo empujón.
+  const ladea = Math.abs(x) >= Math.abs(y);
+  const paso = AJUSTES.giro ? pasoDePalanca(sesion.palanca, ladea ? x : 0) : 0;
+  const avance = AJUSTES.paso ? -pasoDePalanca(sesion.palancaY, ladea ? 0 : y) : 0;   // hacia adelante la palanca da negativos
+  if (!paso && !avance) return;
+  try {
+    const origen = paso ? origenParaGirar(cabeza, paso * AJUSTES.giro) : origenParaAvanzar(frenteDe(orientacion), avance * AJUSTES.paso);
+    if (!origen) return;                           // mirando derecho hacia arriba o hacia abajo no hay hacia dónde avanzar
+    renderer.xr.setReferenceSpace(espacio.getOffsetReferenceSpace(new XRRigidTransform(origen.posicion, origen.orientacion)));
+    if (paso) sesion.vueltas++; else sesion.saltos++;
+    vinetaDesde = performance.now();
+  } catch (err) {
+    sesion.sinGiro = true;                         // que no lo intente otra vez en cada cuadro
+    anotar(`${paso ? 'El giro' : 'El salto'} con la palanca no funcionó: ${err.name} · ${err.message}`, 'error');
+  }
+}
+
+let ultimoCuadro = performance.now(), ultimoHud = -Infinity;
+
+function cuadro(_tiempo, frame) {
+  const ahora = performance.now();
+  medirCuadro(ahora - ultimoCuadro, ahora);
+  const dt = Math.min((ahora - ultimoCuadro) / 1000, 0.1);
+  ultimoCuadro = ahora;
+
+  // La cabeza: la del visor si hay sesión; si no, la cámara de la vista previa.
+  let cabeza = camara.position, orientacion = camara.quaternion;
+  if (sesion && frame) {
+    sesion.cuadros++;
+    const espacio = renderer.xr.getReferenceSpace();
+    const pose = espacio ? frame.getViewerPose(espacio) : null;
+    if (pose) {
+      cabeza = pose.transform.position;
+      orientacion = pose.transform.orientation;
+      if (!sesion.colocada) {                      // primera posición válida: la tarjeta aparece frente a ti
+        colocar(cabeza, orientacion);
+        sesion.colocada = true;
+        saltarAdaptacion = true;
+        saltarFoco = true;
+      }
+      girarVista(frame, espacio, cabeza, orientacion);
+    }
+  }
+
+  const frente = frenteDe(orientacion);
+  ultimaMirada.origen = [cabeza.x, cabeza.y, cabeza.z];
+  ultimaMirada.frente = frente;
+  actualizarGiro(ahora);
+  actualizarExposicion(dt, frente);
+  actualizarEnfoque(dt, cabeza, frente);
+  actualizarMarca(cabeza);
+  actualizarVineta(ahora);
+  if (ahora - ultimoHud > 250) { ultimoHud = ahora; pintarHud(); }
+
+  renderer.render(escena, camara);
+}
+
+function ajustarTamano() {
+  if (renderer.xr.isPresenting) return;            // dentro del visor, el tamaño lo pone el visor
+  const ancho = $('marco').clientWidth, alto = $('marco').clientHeight;
+  if (!ancho || !alto) return;
+  renderer.setSize(ancho, alto, false);
+  camara.aspect = ancho / alto;
+  camara.updateProjectionMatrix();
+}
+
+// Vista previa: arrastrar para mirar, tocar para girar la tarjeta.
+const mirada = { giro: 0, cabeceo: 0 };
+function conectarPuntero() {
+  const lienzo = $('lienzo');
+  let arrastre = null;
+  lienzo.addEventListener('pointerdown', (e) => {
+    arrastre = { x: e.clientX, y: e.clientY, recorrido: 0 };
+    lienzo.setPointerCapture?.(e.pointerId);
+  });
+  lienzo.addEventListener('pointermove', (e) => {
+    if (!arrastre || sesion) return;
+    const dx = e.clientX - arrastre.x, dy = e.clientY - arrastre.y;
+    arrastre.x = e.clientX; arrastre.y = e.clientY;
+    arrastre.recorrido += Math.abs(dx) + Math.abs(dy);
+    mirada.giro += dx * 0.005;
+    mirada.cabeceo = Math.min(1.4, Math.max(-1.4, mirada.cabeceo + dy * 0.005));
+    camara.rotation.set(mirada.cabeceo, mirada.giro, 0);
+  });
+  lienzo.addEventListener('pointerup', () => {
+    if (arrastre && arrastre.recorrido < 6 && !sesion) girarTarjeta();
+    arrastre = null;
+  });
+  lienzo.addEventListener('pointercancel', () => { arrastre = null; });
+}
+
+
+// ─── 7. Sesión inmersiva ────────────────────────────────────────────
+let sesion = null;         // datos de la sesión en curso
+let entrando = false;
+let listo = false;
+let soporte = { vr: false, ar: false };
+
+// Se pide lo mismo con los botones de la página que con el de la barra de direcciones.
+const OPCIONES_SESION = { optionalFeatures: ['local-floor', 'layers'] };
+
+// ¿La página está metida dentro de otra (un marco, la vista previa de un chat)? Ahí el navegador
+// puede decir que el visor soporta VR y aun así negarse a iniciar la sesión.
+let incrustada = false;
+try { incrustada = window.self !== window.top; } catch { incrustada = true; }
+
+const nombreModo = (modo) => (modo === 'immersive-ar' ? 'passthrough' : 'VR');
+
+// El navegador casi nunca dice por qué rechazó una sesión. Esto traduce lo poco que dice.
+function pistaDeRechazo(err) {
+  if (err.name !== 'NotSupportedError' && err.name !== 'SecurityError') return '';
+  return incrustada
+    ? 'Esta página está dentro de otra (un marco o una vista previa) y el navegador no le da el modo inmersivo. Ábrela con su propia dirección HTTPS en el navegador del visor.'
+    : 'El navegador rechazó la sesión sin dar el motivo. Revisa que este sitio tenga permiso de VR y que no haya otra sesión inmersiva abierta.';
+}
+
+async function revisarXR() {
+  if (!('xr' in navigator)) {
+    marcar('c-xr', 'falla', 'este navegador no trae WebXR');
+    marcar('c-vr', 'falla');
+    marcar('c-ar', 'falla');
+    return;
+  }
+  marcar('c-xr', 'ok');
+  for (const [clave, modo, id] of [['vr', 'immersive-vr', 'c-vr'], ['ar', 'immersive-ar', 'c-ar']]) {
+    try {
+      soporte[clave] = await navigator.xr.isSessionSupported(modo);
+      marcar(id, soporte[clave] ? 'ok' : 'falla', soporte[clave] ? '' : 'este equipo no lo ofrece');
+    } catch (err) {
+      soporte[clave] = false;
+      marcar(id, 'falla', `${err.name}: ${err.message}`);
+    }
+  }
+}
+
+function ponerBotones() {
+  const libre = listo && !sesion && !entrando;
+  $('b-vr').disabled = !(libre && soporte.vr);
+  $('b-ar').disabled = !(libre && soporte.ar);
+  $('estado-botones').textContent = !listo ? ''
+    : !(soporte.vr || soporte.ar) ? 'Este navegador no puede entrar a modo inmersivo. Abre la página en el navegador del visor.'
+    : incrustada ? 'Esta página está dentro de otra (una vista previa). Desde aquí el navegador puede negarse a entrar: ábrela con su propia dirección.'
+    : 'Dentro del visor: la palanca a los lados gira la vista, y hacia adelante o hacia atrás te mueve por saltos. El gatillo voltea la tarjeta. Para salir: botón Meta.';
+}
+
+async function entrar(modo) {
+  if (sesion || entrando) return;
+  entrando = true;
+  ponerBotones();
+  let xr;
+  try {
+    xr = await navigator.xr.requestSession(modo, OPCIONES_SESION);
+  } catch (err) {
+    entrando = false;
+    ponerBotones();
+    anotar(`No se pudo entrar (${nombreModo(modo)}): ${err.name} · ${err.message}`, 'error');
+    const pista = pistaDeRechazo(err);
+    if (pista) anotar(pista, 'aviso');
+    return;
+  }
+  await iniciarSesion(modo, xr);
+}
+
+// Arranca una sesión que el navegador ya concedió, venga del botón de la página o del de la barra.
+async function iniciarSesion(modo, xr) {
+  entrando = true;
+  ponerBotones();
+  try {
+    // ¿El visor da un espacio con origen en el piso? Si no, se usa el básico; la tarjeta se coloca
+    // respecto a tu cabeza, así que funciona con cualquiera de los dos.
+    let espacio = 'local-floor';
+    try { await xr.requestReferenceSpace('local-floor'); } catch { espacio = 'local'; }
+    renderer.xr.setReferenceSpaceType(espacio);
+
+    const passthrough = modo === 'immersive-ar';
+    sesion = {
+      modo, passthrough, espacio, mezcla: xr.environmentBlendMode ?? 'sin dato',
+      inicio: performance.now(), cuadros: 0, colocada: false, girosAlEntrar: giro.cuenta,
+      evMin: Infinity, evMax: -Infinity,
+      vueltas: 0, saltos: 0, sinGiro: false, palanca: { armada: true, vista: false }, palancaY: { armada: true },   // moverse con la palanca
+      tasa: Number.isFinite(xr.frameRate) && xr.frameRate > 0 ? xr.frameRate : null, caidos: 0,  // telemetría
+    };
+    escena.background = passthrough ? null : entorno.textura;  // en passthrough el fondo es tu cuarto
+    xr.addEventListener('select', girarTarjeta);               // gatillo
+    xr.addEventListener('end', () => setTimeout(() => { if (sesion) alTerminar(); }, 0));  // red de seguridad
+    await renderer.xr.setSession(xr);
+    anotar(`Sesión abierta: ${nombreModo(modo)}, espacio ${espacio}`);
+  } catch (err) {
+    anotar(`La sesión abrió pero no arrancó: ${err.name} · ${err.message}`, 'error');
+    if (sesion) sesion.fallida = true;
+    try { await xr.end(); } catch { /* ya estaba cerrada */ }
+    if (sesion) alTerminar();
+  } finally {
+    entrando = false;
+    ponerBotones();
+    if (!sesion) ofrecerSesion();                  // si no arrancó, que la oferta siga en pie
+  }
+}
+
+// El navegador del Quest puede poner su propio botón de VR en la barra de direcciones cuando la
+// página le ofrece la sesión; es lo que hace A-Frame. Solo sirve si la página tiene dirección propia.
+let ofertas = 0;
+function ofrecerSesion() {
+  if (!listo || sesion || entrando || !soporte.vr || typeof navigator.xr?.offerSession !== 'function') return;
+  const turno = ++ofertas;
+  try {
+    navigator.xr.offerSession('immersive-vr', OPCIONES_SESION).then((xr) => {
+      if (sesion || entrando) return xr.end();     // ya se había entrado por el botón de la página
+      return iniciarSesion('immersive-vr', xr);
+    }).catch((err) => {
+      if (turno === ofertas) console.warn(`[gravimind] la oferta de sesión no prosperó: ${err?.name} · ${err?.message}`);
+    });
+  } catch (err) {
+    console.warn(`[gravimind] este navegador no aceptó la oferta de sesión: ${err?.message}`);
+    return;
+  }
+  if (turno === 1) marcar('c-vr', 'ok', 'ofrecida también al navegador: busca su botón de VR en la barra de direcciones');
+}
+
+function alTerminar() {
+  const s = sesion;
+  if (!s) return;
+  sesion = null;
+
+  const segundos = (performance.now() - s.inicio) / 1000;
+  const partes = [
+    nombreModo(s.modo), `espacio ${s.espacio}`, `mezcla ${s.mezcla}`, `${Math.round(segundos)} s`,
+    `${s.cuadros} cuadros (${segundos > 0 ? Math.round(s.cuadros / segundos) : 0} por segundo${s.tasa ? `, de ${Math.round(s.tasa)} que da el visor` : ''})`,
+    `cuadros perdidos: ${s.caidos}`,
+    s.colocada ? 'tarjeta colocada frente a ti' : 'el visor nunca dio su posición',
+    `giros de tarjeta: ${giro.cuenta - s.girosAlEntrar}`,
+    !AJUSTES.giro ? 'giro de vista apagado'
+      : `giros de vista: ${s.vueltas}${s.vueltas || s.palanca.vista ? '' : ' (no se vio ninguna palanca)'}`,
+    !AJUSTES.paso ? 'saltos apagados' : `saltos: ${s.saltos}`,
+  ];
+  // El giro deja puesto un espacio de referencia propio de esa sesión: que no pase a la siguiente.
+  if (s.vueltas || s.saltos) { try { renderer.xr.setReferenceSpace(null); } catch { /* three.js lo repone solo al abrir otra sesión */ } }
+  vinetaDesde = -Infinity;
+  if (!s.passthrough && Number.isFinite(s.evMin)) partes.push(`exposición entre ${conSigno(s.evMin)} y ${conSigno(s.evMax)} pasos`);
+  $('resumen').textContent = s.fallida
+    ? `${nombreModo(s.modo)}: la sesión abrió pero no arrancó. El motivo está en el registro.`
+    : partes.join(' · ');
+  anotar('Sesión cerrada');
+
+  // De vuelta a la vista previa.
+  escena.background = entorno.textura;
+  mirada.giro = 0; mirada.cabeceo = 0;
+  camara.position.set(0, ALTURA_2D, 0);
+  camara.rotation.set(0, 0, 0);
+  camara.scale.set(1, 1, 1);
+  camara.fov = FOV_2D;
+  camara.zoom = 1;
+  colocarPorDefecto();
+  saltarAdaptacion = true;
+  saltarFoco = true;
+  ajustarTamano();
+  ponerBotones();
+  ofrecerSesion();                                 // la oferta se gasta con cada sesión: hay que renovarla
+}
+
+
+// ─── 8. Arranque ────────────────────────────────────────────────────
+async function arrancar() {
+  marcar('c-https', window.isSecureContext ? 'ok' : 'falla', window.isSecureContext ? '' : 'WebXR solo funciona con HTTPS');
+  marcar('c-propia', incrustada ? 'duda' : 'ok', incrustada ? 'está dentro de otra página (una vista previa); el modo inmersivo puede no arrancar aquí' : '');
+  const xrRevisado = revisarXR();
+
+  try {
+    THREE = await import('three');
+    // En versiones más nuevas de three.js existe HDRLoader para lo mismo.
+    ({ RGBELoader } = await import('three/addons/loaders/RGBELoader.js'));
+    marcar('c-three', 'ok', `versión r${THREE.REVISION}`);
+  } catch (err) {
+    marcar('c-three', 'falla', 'no bajó del CDN; revisa la conexión');
+    marcar('c-webgl', 'duda', 'sin three.js no se pudo probar');
+    marcar('c-hdr', 'duda', 'sin three.js no se pudo cargar');
+    marcar('c-foco', 'duda', 'sin three.js no se pudo probar');
+    $('aviso-lienzo').textContent = 'No se pudo cargar three.js.';
+    anotar(`three.js no cargó: ${err.message}`, 'error');
+    await xrRevisado;
+    return;
+  }
+
+  try {
+    crearRenderer();
+    marcar('c-webgl', 'ok');
+  } catch (err) {
+    marcar('c-webgl', 'falla', err.message);
+    marcar('c-hdr', 'duda', 'sin WebGL no se pudo cargar');
+    marcar('c-foco', 'duda', 'sin WebGL no se pudo probar');
+    $('aviso-lienzo').textContent = 'Este navegador no pudo iniciar WebGL.';
+    await xrRevisado;
+    return;
+  }
+
+  $('aviso-lienzo').textContent = 'Bajando el entorno HDR…';
+  entorno = await cargarEntorno();
+  crearObjetos();
+  conectarPuntero();
+  new ResizeObserver(ajustarTamano).observe($('marco'));
+  ajustarTamano();
+
+  cuadro(performance.now(), null);                 // un primer cuadro aquí: three.js prepara el entorno antes de entrar al visor
+  if (focoFallo) { apagarFoco(focoFallo); focoFallo = null; }
+  if (focoActivo) {
+    // Un cuadro con el fondo borroso, para que ese sombreador también quede listo desde ahora.
+    escena.backgroundBlurriness = 0.3;
+    renderer.render(escena, camara);
+    escena.backgroundBlurriness = 0;
+    marcar('c-foco', 'ok', 'activo, sin posproceso; se apaga con ?foco=0');
+  } else if (!AJUSTES.foco) {
+    marcar('c-foco', 'duda', 'apagado con ?foco=0');
+  }
+  // Y uno con la viñeta puesta pero transparente: así su material queda listo y el primer giro no da tirón.
+  vineta.visible = true;
+  renderer.render(escena, camara);
+  vineta.visible = false;
+  renderer.setAnimationLoop(cuadro);
+  $('aviso-lienzo').hidden = true;
+
+  await xrRevisado;
+  navigator.xr?.addEventListener?.('devicechange', () => revisarXR().then(ponerBotones));
+  $('b-vr').addEventListener('click', () => entrar('immersive-vr'));
+  $('b-ar').addEventListener('click', () => entrar('immersive-ar'));
+  listo = true;
+  ponerBotones();
+  ofrecerSesion();
+  anotar(`Listo. Entorno: ${entorno.nombre}. Luminancia media: ${rejilla.media.toPrecision(3)}.`);
+
+  // Para curiosear desde la consola del navegador.
+  window.gravimind = {
+    ajustes: AJUSTES,
+    estado: () => ({
+      ev, evRef, evMeta, lumVista, entorno: entorno.nombre, sesion: sesion && { ...sesion },
+      foco: focoActivo, dioptrias, dioptriasMeta, pupilaMm: pupilaM * 1000, fondoBorroso: escena.backgroundBlurriness,
+      telemetria: { ...tele }, vineta: vineta.material.opacity, volteos: volteables.map((v) => v.hasta),
+    }),
+    sombreadores: { vertice: VERTICE_PANEL, fragmento: FRAGMENTO_PANEL },
+  };
+}
+
+arrancar().catch((err) => anotar(`Falló el arranque: ${err?.message ?? err}`, 'error'));
+</script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 // Prueba de humo de index.html en Chromium sin cabeza, con three.js SIMULADO y un WebXR FALSO.
-// Ejercita el código propio de la página (arranque, revisión, vista previa, sesiones, cierre).
+// Ejercita el código propio de la página (arranque, revisión, vista previa, sesiones, cierre) y, desde la
+// 0.3.0, el tablero: moverse con dos controles, figuras, paneles, cables, teclado y guardado.
 // NO prueba el dibujo real, ni three.js de verdad, ni un visor.
 // Uso: node pagina.test.cjs /ruta/a/index.html /carpeta/de/salida
 const fs = require('node:fs');
@@ -16,10 +17,13 @@ const CORS = { 'access-control-allow-origin': '*' };
 // WebXR falso: una cabeza en (0.3, 1.62, 0.2) mirando con giro 0.8 rad; puede empezar a girar.
 // Sus espacios de referencia se pueden desplazar con las reglas de WebXR: el espacio nuevo pone su
 // origen en (posición, orientación) medidas en el espacio del que sale, y la pose de la cabeza se
-// entrega en el espacio que se pida. También trae un control con palanca, que la prueba mueve.
+// entrega en el espacio que se pida. También trae un control con palanca, que la prueba mueve, y dos
+// controles completos (F.mandos): palanca, botones, rayo para apuntar y vibración. El visor se puede
+// «recentrar» (F.recentrarVisor): el origen del espacio base salta a donde está la cabeza y avisa con «reset».
 const XR_FALSO = `(() => {
   const F = (window.__xrFalso = { sesiones: [], sesion: null, girar: false, sinPiso: false, rechazar: null, mensaje: 'rechazada', fallarAlSegundoEspacio: false, ofertas: [],
-    fallarGiro: false, desplazamientos: 0, tasa: undefined, transformNativo: typeof XRRigidTransform === 'function' });
+    fallarGiro: false, desplazamientos: 0, tasa: undefined, transformNativo: typeof XRRigidTransform === 'function',
+    pulsos: [], tecladoSistema: false, ultimoEspacio: null, fallarPoses: 0 });
   if (!F.transformNativo) {                                // por si este Chromium no trae la clase: una mínima con las mismas reglas
     window.XRRigidTransform = class {
       constructor(p = {}, o = {}) {
@@ -35,8 +39,10 @@ const XR_FALSO = `(() => {
   const conj = (q) => ({ x: -q.x, y: -q.y, z: -q.z, w: q.w });
   const rotar = (q, v) => { const r = mult(mult(q, { x: v.x, y: v.y, z: v.z, w: 0 }), conj(q)); return { x: r.x, y: r.y, z: r.z }; };
   // Un espacio de referencia: su origen está en (t, q), medido en el espacio nativo del visor.
-  const crearEspacio = (s, tipo, t, q) => ({
-    tipo, __sesion: s, __t: t, __q: q,
+  const crearEspacio = (s, tipo, t, q, oyentes = {}) => ({
+    tipo, __sesion: s, __t: t, __q: q, __oyentes: oyentes,
+    addEventListener(ev, fn) { (oyentes[ev] ??= []).push(fn); },
+    removeEventListener(ev, fn) { oyentes[ev] = (oyentes[ev] ?? []).filter((f) => f !== fn); },
     getOffsetReferenceSpace(tr) {
       if (F.fallarGiro) throw new DOMException('no se pudo desplazar el espacio', 'InvalidStateError');
       if (!(tr instanceof XRRigidTransform)) throw new TypeError('getOffsetReferenceSpace: se esperaba un XRRigidTransform');
@@ -50,17 +56,29 @@ const XR_FALSO = `(() => {
     let giro = 0.8, ultimo = performance.now(), pedidos = 0;
     const s = {
       modo, init, terminada: false, environmentBlendMode: modo === 'immersive-ar' ? 'alpha-blend' : 'opaque', frameRate: F.tasa, inputSources: [],
+      isSystemKeyboardSupported: F.tecladoSistema, __bases: [], __giro: () => giro,
       addEventListener(tipo, fn) { (oyentes[tipo] ??= []).push(fn); },
       removeEventListener() {},
       async requestReferenceSpace(tipo) {
         pedidos++;
         if (F.sinPiso && tipo === 'local-floor') throw new DOMException('sin piso', 'NotSupportedError');
         if (F.fallarAlSegundoEspacio && pedidos >= 2) throw new DOMException('espacio caído', 'InvalidStateError');
-        return crearEspacio(s, tipo, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0, w: 1 });
+        const base = crearEspacio(s, tipo, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0, w: 1 });
+        s.__bases.push(base);
+        return base;
       },
       async end() { if (s.terminada) throw new DOMException('ya terminó', 'InvalidStateError'); s.terminada = true; (oyentes.end ?? []).forEach((fn) => fn({ type: 'end' })); },
-      __emitir(tipo) { (oyentes[tipo] ?? []).forEach((fn) => fn({ type: tipo })); },
+      __emitir(tipo, extra = {}) { (oyentes[tipo] ?? []).forEach((fn) => fn({ type: tipo, ...extra })); },
+      // La pose del rayo de un control, en el espacio que se pida. El control vive en el espacio nativo, como la cabeza.
+      __poseDe(rayo, esp) {
+        const m = rayo.__mando;
+        if (F.fallarPoses > 0) { F.fallarPoses--; throw new DOMException('pose caída', 'InvalidStateError'); }
+        if (m.__perdido) return null;
+        const inv = conj(esp.__q), p = rotar(inv, { x: m.__p.x - esp.__t.x, y: m.__p.y - esp.__t.y, z: m.__p.z - esp.__t.z });
+        return { transform: { position: { x: p.x, y: p.y, z: p.z, w: 1 }, orientation: mult(inv, m.__q) } };
+      },
       __pose(esp) {
+        F.ultimoEspacio = esp;
         const ahora = performance.now();
         if (F.girar) giro += ((ahora - ultimo) / 1000) * 1.2;
         ultimo = ahora;
@@ -73,6 +91,42 @@ const XR_FALSO = `(() => {
   };
   // La palanca del control derecho: x de −1 (izquierda) a +1 (derecha), y de −1 (adelante) a +1 (atrás); null quita el control.
   F.palanca = (x, y = 0) => { F.sesion.inputSources = x === null ? [] : [{ handedness: 'right', gamepad: { axes: [0, 0, x, y], buttons: [] } }]; };
+  // Dos controles completos. Cada uno conserva su identidad de un cuadro a otro, como en un visor.
+  const haciaQ = (d) => {                                  // el cuaternión que lleva −Z a la dirección d (unitaria)
+    const w = 1 - d.z;
+    if (w < 1e-9) return { x: 0, y: 1, z: 0, w: 0 };
+    const n = Math.hypot(d.y, d.x, w);
+    return { x: d.y / n, y: -d.x / n, z: 0, w: w / n };
+  };
+  const crearMando = (mano) => {
+    const m = { handedness: mano, targetRaySpace: { __esRayo: true }, __p: { x: mano === 'left' ? 0.1 : 0.5, y: 1.3, z: 0.2 }, __q: { x: 0, y: 0, z: 0, w: 1 }, __perdido: false,
+      gamepad: { axes: [0, 0, 0, 0], buttons: Array.from({ length: 6 }, () => ({ pressed: false, value: 0 })),
+        hapticActuators: [{ pulse(fuerza, ms) { F.pulsos.push([mano, fuerza, ms]); return Promise.resolve(true); } }] } };
+    m.targetRaySpace.__mando = m;
+    return m;
+  };
+  F.mandos = (cuales = ['left', 'right']) => { F.sesion.inputSources = cuales.map(crearMando); };
+  F.mando = (mano) => F.sesion.inputSources.find((m) => m.handedness === mano);
+  F.eje = (mano, x, y) => { const a = F.mando(mano).gamepad.axes; a[2] = x; a[3] = y; };
+  F.boton = (mano, i, apretado) => { const b = F.mando(mano).gamepad.buttons[i]; b.pressed = apretado; b.value = apretado ? 1 : 0; };
+  // Apunta un control. «desde» y «a» son puntos en las coordenadas de la escena, o sea, del espacio de referencia en uso.
+  F.apuntar = (mano, desde, a) => {
+    const esp = F.ultimoEspacio, m = F.mando(mano);
+    const d = { x: a[0] - desde[0], y: a[1] - desde[1], z: a[2] - desde[2] }, n = Math.hypot(d.x, d.y, d.z);
+    const p = rotar(esp.__q, { x: desde[0], y: desde[1], z: desde[2] });
+    m.__p = { x: esp.__t.x + p.x, y: esp.__t.y + p.y, z: esp.__t.z + p.z };
+    m.__q = mult(esp.__q, haciaQ({ x: d.x / n, y: d.y / n, z: d.z / n }));
+  };
+  F.select = (mano) => F.sesion.__emitir('select', { inputSource: F.mando(mano) });
+  // El visor se recentra: el origen del espacio base queda bajo la cabeza, mirando hacia donde mira ella, y avisa.
+  F.recentrarVisor = () => {
+    const g = F.sesion.__giro();
+    for (const base of F.sesion.__bases) {
+      Object.assign(base.__t, { x: 0.3, y: 0, z: 0.2 });
+      Object.assign(base.__q, { x: 0, y: Math.sin(g / 2), z: 0, w: Math.cos(g / 2) });
+      (base.__oyentes.reset ?? []).forEach((fn) => fn({ type: 'reset' }));
+    }
+  };
   const xr = {
     async isSessionSupported(modo) { return modo === 'immersive-vr' || modo === 'immersive-ar'; },
     async requestSession(modo, init) { if (F.rechazar) throw new DOMException(F.mensaje, F.rechazar); return crearSesion(modo, init); },
@@ -92,7 +146,7 @@ function comprobar(nombre, condicion, detalle = '') {
 const cerca = (a, b, tol = 1e-3) => Math.abs(a - b) <= tol;
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function abrir(browser, { hdr = 'ok', three = 'ok', xrFalso = true, query = '', viewport = { width: 1280, height: 800 } } = {}) {
+async function abrir(browser, { hdr = 'ok', three = 'ok', xrFalso = true, query = '', viewport = { width: 1280, height: 800 }, antes = '' } = {}) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
   const peticiones = [];
   await context.route('**/*', async (route) => {
@@ -118,6 +172,7 @@ async function abrir(browser, { hdr = 'ok', three = 'ok', xrFalso = true, query 
   const errores = [];
   page.on('pageerror', (e) => errores.push(e.message));
   if (xrFalso) await page.addInitScript(XR_FALSO);
+  if (antes) await page.addInitScript(antes);              // algo que deba estar puesto antes de que la página arranque
   await page.goto(PAGINA + query);
   await page.waitForFunction(() => window.gravimind || ['c-three', 'c-webgl'].some((id) => document.getElementById(id).dataset.estado === 'falla'), null, { timeout: 15000 });
   await espera(150);
@@ -195,7 +250,7 @@ async function escenarioPrincipal(browser) {
         z: vineta.position.z, lado: vineta.geometry.args[0], mapa: [vineta.material.alphaMap.image.width, vineta.material.alphaMap.colorSpace] },
     };
   });
-  comprobar('escena: ancla + aro + cámara; ancla: tarjeta, 2 esferas, letrero y las tarjetas de cerca, de lejos y de muy lejos', escena.hijos[0] === 3 && escena.hijos[1] === 7, JSON.stringify(escena.hijos));
+  comprobar('escena: ancla, aro, cámara, 2 rayos y la rejilla de piso; ancla: las 7 cosas de siempre, la punta del cable, 2 paneles, 8 figuras y el letrero de controles', escena.hijos[0] === 6 && escena.hijos[1] === 19, JSON.stringify(escena.hijos));
   const vn = escena.vineta;
   comprobar('viñeta: cuelga de la cámara, apagada mientras no se gira, negra, encima de todo y sin tocar la profundidad', vn.esCamara && vn.hijos === 1 && vn.tipo === 'MeshBasicMaterial' && vn.visible === false && vn.opacidad === 0 && vn.transparente && vn.fondo.join() === 'false,false' && vn.tono === false && vn.color === 0 && vn.orden === 999 && vn.descarte === false, JSON.stringify(vn));
   comprobar('viñeta: a 10 m de la cara, cubre 75° hacia cada lado, con un mapa de opacidad sin espacio de color', vn.z === -10 && cerca(vn.lado, 2 * 10 * Math.tan((75 * Math.PI) / 180), 1e-9) && vn.mapa[0] === 512 && vn.mapa[1] === '', JSON.stringify(vn));
@@ -346,9 +401,10 @@ async function escenarioPrincipal(browser) {
   comprobar('palanca a la derecha: la vista gira 30° a la derecha, un solo salto', v1.vueltas === 1 && v1.desplazamientos === 1 && cerca(v1.giro, 0.8 - treinta, 1e-6) && v1.palanca.vista === true, JSON.stringify(v1));
   comprobar('…la cabeza sigue en su sitio y las tarjetas no se movieron', [0.3, 1.62, 0.2].every((c, i) => cerca(v1.pos[i], c, 1e-6)) && v1.ancla.every((c, i) => cerca(c, esperado[i], 1e-6)), JSON.stringify([v1.pos, v1.ancla]));
   comprobar('…y la viñeta aparece con el salto', v1.vineta > 0.2 && v1.vineta <= 1 && v1.vinetaVisible, String(v1.vineta));
+  await palanca(0);                                         // un toque corto: sostenida más de 0.45 s repetiría el giro (eso se prueba en el escenario del tablero)
   await espera(500);
   const v2 = await vista();
-  comprobar('con la palanca sostenida no sigue girando, y la viñeta ya se abrió', v2.vueltas === 1 && cerca(v2.giro, 0.8 - treinta, 1e-6) && v2.vineta === 0 && !v2.vinetaVisible, JSON.stringify(v2));
+  comprobar('un toque da un solo giro, y la viñeta ya se abrió', v2.vueltas === 1 && cerca(v2.giro, 0.8 - treinta, 1e-6) && v2.vineta === 0 && !v2.vinetaVisible, JSON.stringify(v2));
   await palanca(0.1);
   await espera(80);
   await palanca(-0.9);
@@ -370,9 +426,7 @@ async function escenarioPrincipal(browser) {
   const s1 = await vista();
   comprobar('palanca hacia adelante: avanzas medio metro hacia donde miras, sin girar ni cambiar de altura', s1.saltos === 1 && s1.vueltas === 2 && cerca(s1.giro, 0.8, 1e-6) && aqui.every((c, i) => cerca(s1.pos[i], c + 0.5 * adelante[i], 1e-6)), JSON.stringify(s1));
   comprobar('…con su viñeta, y sin mover las tarjetas', s1.vineta > 0.2 && s1.ancla.every((c, i) => cerca(c, esperado[i], 1e-6)), JSON.stringify([s1.vineta, s1.ancla]));
-  await espera(350);
-  comprobar('sostenida no sigue avanzando', (await vista()).saltos === 1);
-  await palanca(0, 0.1);
+  await palanca(0, 0.1);                                    // la suelta pronto: sostenida más de 0.35 s avanzaría de corrido
   await espera(80);
   await palanca(0, 0.9);
   await espera(110);
@@ -416,7 +470,7 @@ async function escenarioPrincipal(browser) {
     return { resumen: document.getElementById('resumen').textContent, botones: [document.getElementById('b-vr').disabled, document.getElementById('b-ar').disabled], ancla: [a.position.x, a.position.y, a.position.z, a.rotation.y], avisos: T.avisos, presentando: T.renderer.xr.isPresenting };
   });
   console.log(`      resumen: ${trasVR.resumen}`);
-  comprobar('resumen de la sesión VR completo', ['VR', 'espacio local-floor', 'mezcla opaque', 'cuadros', 'por segundo', 'cuadros perdidos: ', 'tarjeta colocada frente a ti', 'giros de tarjeta: 1', 'giros de vista: 4', 'saltos: 4', 'exposición entre'].every((t) => trasVR.resumen.includes(t)) && !trasVR.resumen.includes('ninguna palanca') && !trasVR.resumen.includes('que da el visor'), trasVR.resumen);
+  comprobar('resumen de la sesión VR completo', ['VR', 'espacio local-floor', 'mezcla opaque', 'cuadros', 'por segundo', 'cuadros perdidos: ', 'tarjeta colocada frente a ti', 'giros de tarjeta: 1', 'giros de vista: 4', 'saltos: 4', 'recorrido: 2.0 m', 'figuras: 8, paneles: 2, cables: 0', 'exposición entre'].every((t) => trasVR.resumen.includes(t)) && !trasVR.resumen.includes('ninguna palanca') && !trasVR.resumen.includes('que da el visor'), trasVR.resumen);
   comprobar('al salir se quita el espacio de referencia girado: no pasa a la sesión siguiente', await page.evaluate(() => window.__three.renderer.xr.getReferenceSpace() === null));
   comprobar('al terminar la sesión, la oferta se renueva', (await ofertas()).length === 2, String((await ofertas()).length));
   comprobar('al salir: botones de vuelta, tarjeta en su lugar, sin setSize a destiempo', !trasVR.botones[0] && !trasVR.botones[1] && cerca(trasVR.ancla[2], -2) && trasVR.ancla[3] === 0 && trasVR.avisos.length === 0 && !trasVR.presentando, JSON.stringify(trasVR));
@@ -444,11 +498,11 @@ async function escenarioPrincipal(browser) {
   for (const x of [0.9, 0, -0.9, 0, 0.9]) { await page.evaluate((v) => window.__xrFalso.palanca(v), x); await espera(90); }
   const rendersAntes = await page.evaluate(() => window.__three.renders);
   await espera(300);
-  const sinGiro = await page.evaluate(() => ({ s: window.gravimind.estado().sesion, renders: window.__three.renders, reg: [...document.querySelectorAll('#registro li')].map((li) => `${li.className}| ${li.textContent}`).filter((r) => r.includes('giro con la palanca')) }));
+  const sinGiro = await page.evaluate(() => ({ s: window.gravimind.estado().sesion, renders: window.__three.renders, reg: [...document.querySelectorAll('#registro li')].map((li) => `${li.className}| ${li.textContent}`).filter((r) => r.includes('con la palanca no funcionó')) }));
   await page.evaluate(() => window.__xrFalso.sesion.end());
   await page.waitForFunction(() => !window.gravimind.estado().sesion, null, { timeout: 3000 });
   const trasFalla = await page.textContent('#resumen');
-  comprobar('si el navegador no deja girar, lo dice una sola vez en el registro y no insiste', sinGiro.reg.length === 1 && sinGiro.reg[0].startsWith('error') && sinGiro.reg[0].includes('El giro con la palanca no funcionó: InvalidStateError') && sinGiro.s.sinGiro === true && sinGiro.s.vueltas === 0, JSON.stringify(sinGiro.reg));
+  comprobar('si el navegador no deja girar, lo dice una sola vez en el registro y no insiste', sinGiro.reg.length === 1 && sinGiro.reg[0].startsWith('error') && sinGiro.reg[0].includes('Moverse con la palanca no funcionó: InvalidStateError') && sinGiro.s.sinGiro === true && sinGiro.s.vueltas === 0, JSON.stringify(sinGiro.reg));
   comprobar('…y la sesión sigue dibujando; el resumen cuenta cero giros con la palanca sí vista', sinGiro.renders > rendersAntes && trasFalla.includes('giros de vista: 0 ·') && errores.length === 0, trasFalla);
   comprobar('cuando el visor dice su ritmo, la página lo toma y lo pone en el resumen', tasa === 90 && trasFalla.includes('de 90 que da el visor'), JSON.stringify([tasa, trasFalla]));
   await page.evaluate(() => { window.__xrFalso.fallarGiro = false; window.__xrFalso.tasa = undefined; });
@@ -643,6 +697,618 @@ async function capturaAngosta(browser) {
   await context.close();
 }
 
+// ── Tablero: lo que entró en la 0.3.0 ──
+const CLAVE = 'gravimind-tablero-v1';
+const suma = (a, b, k = 1) => a.map((v, i) => v + k * b[i]);
+const largoDe = (a) => Math.hypot(...a);
+const unidad = (a) => a.map((v) => v / largoDe(a));
+const iguales = (a, b, tol = 1e-6) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= tol);
+// Lugar de un conector en el marco de las tarjetas: la misma cuenta que hace la página (delPanel).
+const PUERTOS = [[-0.2, 0.4], [-0.2, -0.4], [-0.6, -0.4 / 3], [0.6, -0.4 / 3], [0.2, 0.4], [0.2, -0.4], [-0.6, 0.4 / 3], [0.6, 0.4 / 3]];
+const puertoLocal = (panel, k) => [Math.cos(panel.giro) * PUERTOS[k][0] + panel.p[0], PUERTOS[k][1] + panel.p[1], panel.p[2] - Math.sin(panel.giro) * PUERTOS[k][0]];
+
+function ayudantes(page) {
+  const X = (fn, arg) => page.evaluate(fn, arg);
+  return {
+    estado: () => X(() => window.gravimind.estado()),
+    lugares: () => X(() => window.gravimind.lugares()),
+    guardado: () => X((k) => JSON.parse(localStorage.getItem(k)), CLAVE),
+    titulos: () => page.$$eval('#titulos input', (cs) => cs.map((c) => c.value)),
+    eje: (mano, x, y) => X(([m, vx, vy]) => window.__xrFalso.eje(m, vx, vy), [mano, x, y]),
+    boton: (mano, i, v) => X(([m, k, a]) => window.__xrFalso.boton(m, k, a), [mano, i, v]),
+    apuntar: (mano, desde, a) => X(([m, d, h]) => window.__xrFalso.apuntar(m, d, h), [mano, desde, a]),
+    // Un clic de gatillo: se aprieta, y al soltar llega primero el aviso «select» y luego el botón suelto, como en un visor.
+    clic: async (mano) => {
+      await X((m) => window.__xrFalso.boton(m, 0, true), mano);
+      await espera(70);
+      await X((m) => { window.__xrFalso.select(m); window.__xrFalso.boton(m, 0, false); }, mano);
+      await espera(70);
+    },
+    vista: () => X(() => {
+      const xr = window.__three.renderer.xr, t = window.__xrFalso.sesion.__pose(xr.getReferenceSpace()).transform, g = window.gravimind.estado();
+      return { giro: 2 * Math.atan2(t.orientation.y, t.orientation.w), pos: [t.position.x, t.position.y, t.position.z], s: g.sesion, vineta: g.vineta, piso: g.piso, rayos: g.rayos, ancla: g.ancla };
+    }),
+    // Lo que el three simulado sabe de paneles, cables y teclado.
+    armazon: () => X(() => {
+      const a = window.__three.escena.children[0].children;
+      const paneles = a.filter((c) => c.type === 'Group' && c.children[2]?.geometry?.type === 'CircleGeometry');
+      const tubos = a.filter((c) => c.type === 'Mesh' && c.geometry.type === 'TubeGeometry');
+      return {
+        hijos: a.length,
+        paneles: paneles.map((p) => ({ hijos: p.children.length, bocas: p.children.slice(2, 10).map((b) => [b.scale.x, b.geometry.args.length, b.material.opacity]) })),
+        tubos: tubos.map((t) => ({ desde: t.geometry.puntos[0], hasta: t.geometry.puntos[3], args: t.geometry.args, desechada: t.geometry.desechada, tono: t.material.toneMapped })),
+        cuenta: { ...window.__three.tubos },
+      };
+    }),
+  };
+}
+
+async function entrarConMandos(page, cuales) {
+  await page.click('#b-vr');
+  await page.waitForFunction(() => window.__three.renderer.xr.isPresenting && window.gravimind.estado().sesion?.colocada, null, { timeout: 5000 });
+  await page.evaluate((c) => window.__xrFalso.mandos(c), cuales);
+  await espera(120);
+}
+async function salir(page) {
+  await page.evaluate(() => window.__xrFalso.sesion.end());
+  await page.waitForFunction(() => !window.gravimind.estado().sesion, null, { timeout: 3000 });
+  await espera(100);
+}
+
+async function escenarioTablero(browser) {
+  console.log('\nI. Tablero: dos controles, figuras, paneles, cables, teclado y guardado');
+  const { page, context, errores } = await abrir(browser);
+  const { estado, lugares, guardado, titulos, eje, boton, apuntar, clic, vista, armazon } = ayudantes(page);
+
+  // 1. El tablero de muestra, visto desde la página.
+  const e0 = await estado();
+  comprobar('tablero de muestra: dos paneles con su título y ocho figuras, una de cada tipo', e0.paneles.map((p) => `${p.letra}:${p.titulo}`).join() === 'A:PROYECTO A,B:PROYECTO B' && e0.figuras.map((f) => f.tipo).join() === 'cubo,esfera,cilindro,cono,tetraedro,octaedro,dodecaedro,icosaedro' && e0.cables === 0 && e0.teclado === null, JSON.stringify([e0.paneles, e0.figuras.map((f) => f.tipo)]));
+  comprobar('cada panel trae ocho conectores sueltos, de medio círculo', e0.paneles.every((p) => p.puertos.length === 8 && p.puertos.every((q) => q === 'suelto:medio')), JSON.stringify(e0.paneles.map((p) => p.puertos)));
+  const est = await page.evaluate(() => {
+    const T = window.__three, a = T.escena.children[0].children, clavija = a[7], panelA = a[8], panelB = a[9], figura = a[10], ayuda = a[18];
+    const caras = panelA.children.slice(0, 2), bocas = panelA.children.slice(2), piso = T.escena.children[5];
+    return {
+      clavija: [clavija.visible, clavija.geometry.type, clavija.material.toneMapped],
+      caras: caras.map((c) => [c.geometry.args.join(), c.rotation.y, c.material.type, c.material.transparent, c.material.toneMapped, c.material.side, c.material.map.image.width, c.material.map.image.height, c.material.map.colorSpace]),
+      mismoMaterial: caras[0].material === caras[1].material,
+      bocas: bocas.map((b) => [b.geometry.type, b.geometry.args.length, b.geometry.args[0], b.position.x, b.position.y, b.position.z, b.renderOrder, b.material.opacity, b.material.polygonOffset, b.material.side, b.material.toneMapped, b.material.transparent]),
+      materialesDeBocas: new Set(bocas.map((b) => b.material)).size,
+      mundo: [panelA, panelB].map((p) => ({ mundo: Array.from(p.matrixWorld.elements).slice(12, 15), normal: Array.from(p.matrixWorld.elements).slice(8, 11) })),
+      figura: [figura.geometry.type, figura.material.type, figura.material.roughness, figura.material.metalness, figura.material.toneMapped],
+      ayuda: [ayuda.children.length, ayuda.children[0].material.toneMapped, ayuda.children[0].material.map.image.width, ayuda.children[0].material.map.image.height],
+      rayos: T.escena.children.slice(3, 5).map((r) => [r.visible, r.geometry.type, r.material.toneMapped, r.frustumCulled]),
+      piso: [piso.type, piso.visible, piso.material.transparent, piso.material.opacity, piso.material.depthWrite],
+    };
+  });
+  comprobar('panel: dos caras de 1.2 × 0.8 m con el mismo material, de vidrio (se mezcla) y fuera de la exposición; su lienzo va a un píxel por milímetro', est.caras.length === 2 && est.caras[0][1] === 0 && cerca(est.caras[1][1], Math.PI) && est.mismoMaterial && est.caras.every((c) => c[0] === '1.2,0.8' && c[2] === 'MeshBasicMaterial' && c[3] === true && c[4] === false && c[5] === 0 && c[6] === 1200 && c[7] === 800 && c[8] === 'srgb'), JSON.stringify(est.caras));
+  comprobar('conectores: ocho medios círculos de 5 cm, dos por lado, sobre la orilla del panel, con un solo material gris translúcido', est.bocas.length === 8 && est.materialesDeBocas === 1 && est.bocas.every((b, i) => b[0] === 'CircleGeometry' && b[1] === 4 && b[2] === 0.025 && cerca(b[3], PUERTOS[i][0], 1e-12) && cerca(b[4], PUERTOS[i][1], 1e-12) && b[5] === 0 && b[6] === 2 && b[7] === 0.55 && b[8] === true && b[9] === 2 && b[10] === false && b[11] === true), JSON.stringify(est.bocas));
+  const rad = Math.PI / 180, ojo = [0, 1.5, 0];
+  const donde = (d, az) => [d * Math.sin(az * rad), 1.5, -d * Math.cos(az * rad)];
+  const viendote = (l) => { const v = suma(ojo, l.mundo, -1); return (v[0] * l.normal[0] + v[2] * l.normal[2]) / Math.hypot(v[0], v[2]); };
+  comprobar('los dos paneles de muestra quedan a tu izquierda, a 1.8 m, a tu altura y viéndote', iguales(est.mundo[0].mundo, donde(1.8, -75), 1e-9) && iguales(est.mundo[1].mundo, donde(1.8, -118), 1e-9) && est.mundo.every((l) => viendote(l) > 0.999999), JSON.stringify(est.mundo));
+  comprobar('figuras: iluminadas por el entorno (pasan por la exposición); letrero de controles, rayos y punta del cable, fuera de ella', est.figura.join() === 'BoxGeometry,MeshStandardMaterial,0.45,0,true' && est.ayuda.join() === '2,false,2048,432' && est.clavija.join() === 'false,SphereGeometry,false' && est.rayos.every((r) => r.join() === 'false,BoxGeometry,false,false'), JSON.stringify([est.figura, est.ayuda, est.clavija, est.rayos]));
+  comprobar('rejilla de piso: existe pero no se ve mientras no te muevas', est.piso.join() === 'GridHelper,false,true,0,false', est.piso.join());
+  comprobar('la página lista un campo por panel y dice que el tablero se guarda en este navegador', (await titulos()).join() === 'PROYECTO A,PROYECTO B' && (await page.textContent('#estado-tablero')).startsWith('2 paneles, 8 figuras, 0 cables. Se guarda solo en este navegador'), await page.textContent('#estado-tablero'));
+  comprobar('mientras no cambies nada, no se guarda nada', (await guardado()) === null);
+
+  // 2. Cambiar un título desde la página.
+  const lienzoA = () => page.evaluate(() => { const u = window.__three.lienzos[7].toDataURL(); return `${u.length}:${u.slice(-64)}`; });
+  const dibujo0 = await lienzoA();
+  await page.fill('#titulos input >> nth=0', '  Un   título\tlarguísimo que no cabe en el panel de ninguna manera  ');
+  const largo = (await estado()).paneles[0].titulo;
+  // El campo de la página admite 28 caracteres; lo que quepa se limpia: un solo espacio entre palabras y sin orillas.
+  comprobar('un título escrito en la página se limpia (un solo espacio, sin orillas) y no pasa de 28 letras', largo === 'Un título larguísimo que' && (await page.getAttribute('#titulos input >> nth=0', 'maxlength')) === '28', JSON.stringify(largo));
+  await espera(1200);                                       // que pase el segundo de respiro entre guardados
+  await page.fill('#titulos input >> nth=0', 'Casa');
+  await espera(150);
+  const g0 = await guardado();
+  await page.fill('#titulos input >> nth=0', 'Casa Lomas');
+  await espera(150);
+  const e1 = await estado(), gMedio = await guardado();
+  comprobar('…llega al panel, que se vuelve a dibujar', e1.paneles[0].titulo === 'Casa Lomas' && e1.paneles[1].titulo === 'PROYECTO B' && (await lienzoA()) !== dibujo0, JSON.stringify(e1.paneles.map((p) => p.titulo)));
+  comprobar('…el primer cambio se guarda enseguida y el que le sigue espera: a lo más un guardado por segundo', g0?.paneles[0].t === 'Casa' && gMedio.paneles[0].t === 'Casa' && e1.pendiente === true, JSON.stringify([g0?.paneles[0].t, gMedio.paneles[0].t, e1.pendiente]));
+  await espera(1200);
+  const g1 = await guardado();
+  comprobar('…y al segundo ya está guardado en el navegador: versión, paneles con título, lugar y giro, figuras y cables', g1?.v === 1 && g1.paneles.length === 2 && g1.paneles[0].t === 'Casa Lomas' && g1.paneles[0].p.length === 3 && Number.isFinite(g1.paneles[0].g) && g1.figuras.length === 8 && g1.figuras[3].k === 3 && g1.cables.length === 0 && (await estado()).pendiente === false, JSON.stringify(g1));
+
+  // 3. Dentro del visor, con los dos controles: moverse como con un dron.
+  await entrarConMandos(page);
+  const aqui = [0.3, 1.62, 0.2], a0 = 0.8;
+  const frenteDe = (g) => [-Math.sin(g), 0, -Math.cos(g)], derechaDe = (g) => [Math.cos(g), 0, -Math.sin(g)];
+  const toque = async (mano, x, y) => { await eje(mano, x, y); await espera(110); await eje(mano, 0, 0); await espera(90); };
+  const v0 = await vista();
+  comprobar('con los controles a la vista, cada uno tiene su rayo', v0.rayos.join() === 'true,true' && v0.s.saltos === 0 && v0.s.vueltas === 0, JSON.stringify(v0.rayos));
+  await toque('right', 0, -0.9);
+  const v1 = await vista();
+  comprobar('palanca derecha hacia adelante, un toque: saltas medio metro hacia donde miras', v1.s.saltos === 1 && iguales(v1.pos, suma(aqui, frenteDe(a0), 0.5)) && cerca(v1.giro, a0, 1e-9), JSON.stringify(v1.pos));
+  await toque('right', 0.9, 0);
+  const v2 = await vista();
+  comprobar('palanca derecha a la derecha: saltas medio metro de lado, sin girar', v2.s.saltos === 2 && v2.s.vueltas === 0 && iguales(v2.pos, suma(suma(aqui, frenteDe(a0), 0.5), derechaDe(a0), 0.5)) && cerca(v2.giro, a0, 1e-9), JSON.stringify(v2.pos));
+  await toque('left', 0, -0.9);
+  const v3 = await vista();
+  comprobar('palanca izquierda hacia arriba: subes medio metro, sin moverte de lugar', v3.s.saltos === 3 && cerca(v3.pos[1], 2.12, 1e-6) && cerca(v3.pos[0], v2.pos[0], 1e-6) && cerca(v3.pos[2], v2.pos[2], 1e-6), JSON.stringify(v3.pos));
+  await toque('left', 0, 0.9);
+  await toque('right', -0.9, 0);
+  await toque('right', 0, 0.9);
+  const v4 = await vista();
+  comprobar('y hacia abajo, a la izquierda y hacia atrás deshacen los tres saltos', v4.s.saltos === 6 && iguales(v4.pos, aqui), JSON.stringify(v4.pos));
+  comprobar('las tarjetas no se movieron: lo que cambia es el espacio de referencia', iguales([v4.ancla.x, v4.ancla.y, v4.ancla.z, v4.ancla.giroY], [0.3 - 2 * Math.sin(a0), 1.67, 0.2 - 2 * Math.cos(a0), a0]), JSON.stringify(v4.ancla));
+  await toque('left', 0.9, 0);
+  const v5 = await vista();
+  comprobar('palanca izquierda a la derecha: giras 30°, sin desplazarte', v5.s.vueltas === 1 && cerca(v5.giro, a0 - Math.PI / 6, 1e-6) && iguales(v5.pos, aqui), JSON.stringify([v5.giro, v5.pos]));
+  // Girar y saltar en el mismo cuadro: el salto va hacia donde mirabas antes del giro, y el giro no te desplaza.
+  await page.evaluate(() => { window.__xrFalso.eje('left', -0.9, 0); window.__xrFalso.eje('right', 0, -0.9); });
+  await espera(110);
+  await page.evaluate(() => { window.__xrFalso.eje('left', 0, 0); window.__xrFalso.eje('right', 0, 0); });
+  await espera(90);
+  const v5b = await vista();
+  comprobar('girar con una palanca y saltar con la otra en el mismo cuadro: avanzas hacia donde mirabas y quedas girado, sin correrte de más', v5b.s.vueltas === 2 && v5b.s.saltos === 7 && cerca(v5b.giro, a0, 1e-6) && iguales(v5b.pos, suma(aqui, frenteDe(a0 - Math.PI / 6), 0.5)), JSON.stringify([v5b.giro, v5b.pos, suma(aqui, frenteDe(a0 - Math.PI / 6), 0.5)]));
+  await toque('left', 0.9, 0);                              // y de regreso: giro a la derecha…
+  await toque('right', 0, 0.9);                             // …y salto hacia atrás
+  const v5c = await vista();
+  comprobar('…y deshaciéndolo quedas donde estabas', cerca(v5c.giro, a0 - Math.PI / 6, 1e-6) && iguales(v5c.pos, aqui), JSON.stringify([v5c.giro, v5c.pos]));
+  await eje('left', 0.9, 0);
+  await espera(1080);                                       // sostenida: un giro al empujar y otro cada 0.45 s
+  await eje('left', 0, 0);
+  await espera(90);
+  const v6 = await vista(), repetidos = v6.s.vueltas - v5c.s.vueltas;
+  comprobar('sostenida a un lado, sigue girando de 30° en 30°', (repetidos === 3 || repetidos === 4) && cerca(Math.cos(v6.giro), Math.cos(a0 - (1 + repetidos) * Math.PI / 6), 1e-6) && cerca(Math.sin(v6.giro), Math.sin(a0 - (1 + repetidos) * Math.PI / 6), 1e-6) && iguales(v6.pos, aqui), JSON.stringify([repetidos, v6.giro]));
+
+  // De corrido, con las dos palancas a la vez: avanzar y subir.
+  const rumbo = frenteDe(v6.giro);
+  await page.evaluate(() => { window.__xrFalso.eje('right', 0, -0.9); window.__xrFalso.eje('left', 0, -0.9); });
+  await espera(750);
+  const enMarcha = await vista();
+  await espera(250);
+  await page.evaluate(() => { window.__xrFalso.eje('right', 0, 0); window.__xrFalso.eje('left', 0, 0); });
+  await espera(120);
+  const v7 = await vista();
+  await espera(350);
+  const v8 = await vista();
+  const avance = (v7.pos[0] - aqui[0]) * rumbo[0] + (v7.pos[2] - aqui[2]) * rumbo[2], subida = v7.pos[1] - aqui[1];
+  const deLado = Math.abs((v7.pos[0] - aqui[0]) * rumbo[2] - (v7.pos[2] - aqui[2]) * rumbo[0]);
+  console.log(`      de corrido, 1 s con las dos palancas: avanzó ${avance.toFixed(2)} m y subió ${subida.toFixed(2)} m`);
+  comprobar('las dos palancas sostenidas a la vez: tras el salto avanzas y subes de corrido, derecho hacia donde miras', v7.s.saltos === 10 && avance > 1.2 && avance < 2.7 && subida > 0.85 && subida < 1.9 && deLado < 1e-6, JSON.stringify({ avance, subida, deLado }));
+  comprobar('…subir va a 0.6 de la velocidad de avanzar', cerca((subida - 0.5) / (avance - 0.5), 0.6, 0.1), String((subida - 0.5) / (avance - 0.5)));
+  comprobar('…mientras corres la viñeta se queda puesta, a medio cerrar, y se ve la rejilla de piso', enMarcha.vineta > 0.7 && enMarcha.vineta < 0.95 && cerca(enMarcha.piso, 0.45, 1e-9), JSON.stringify([enMarcha.vineta, enMarcha.piso]));
+  comprobar('…y al soltar te detienes, y la viñeta se abre', iguales(v8.pos, v7.pos) && v8.vineta === 0 && v8.s.metros > 4, JSON.stringify([v7.pos, v8.pos, v8.vineta, v8.s.metros]));
+
+  // A o X: todo otra vez frente a ti, a tu altura.
+  await boton('right', 4, true);
+  await espera(120);
+  await boton('right', 4, false);
+  await espera(120);
+  const v9 = await vista();
+  const frenteATi = (cabeza, g) => [cabeza[0] - 2 * Math.sin(g), cabeza[1] + 0.05, cabeza[2] - 2 * Math.cos(g), g];
+  comprobar('A trae todo frente a ti: se deshace lo que te moviste y giraste, y las tarjetas se colocan otra vez desde tu cabeza', v9.s.regresos === 1 && v9.s.movida === false && iguales(v9.pos, aqui) && cerca(v9.giro, a0, 1e-9) && iguales([v9.ancla.x, v9.ancla.y, v9.ancla.z, v9.ancla.giroY], frenteATi(aqui, a0)) && (await page.evaluate(() => window.__xrFalso.sesion.__bases.includes(window.__three.renderer.xr.getReferenceSpace()))), JSON.stringify([v9.pos, v9.ancla, v9.s.regresos]));
+  await toque('left', 0, -0.9);                             // sube medio metro…
+  await page.evaluate(() => window.__xrFalso.recentrarVisor());   // …y el visor se recentra (botón Meta sostenido)
+  await espera(150);
+  const v10 = await vista();
+  comprobar('si el visor se recentra, la página también: quita lo volado y pone las tarjetas frente a ti, a tu altura', v10.s.recentrados === 1 && iguales(v10.pos, [0, 1.62, 0]) && cerca(v10.giro, 0, 1e-9) && iguales([v10.ancla.x, v10.ancla.y, v10.ancla.z, v10.ancla.giroY], [0, 1.67, -2, 0]) && (await registro(page)).some((r) => r.includes('El visor se recentró')), JSON.stringify([v10.pos, v10.ancla, v10.s.recentrados]));
+
+  // 4. Figuras: señalar, tomar, llevar, soltar, borrar y crear.
+  const der = [0.25, 1.3, -0.1], izq = [-0.25, 1.3, -0.1];
+  await page.evaluate(() => { window.__xrFalso.pulsos.length = 0; });
+  const L0 = await lugares();
+  await apuntar('left', izq, [-0.3, 6, 0.5]);               // el control izquierdo, al cielo: que no señale nada por casualidad
+  await apuntar('right', der, L0.figuras[0]);
+  await espera(90);
+  const f1 = await estado();
+  comprobar('la figura a la que apuntas crece un poco; las demás no', f1.figuras[0].escala === 1.12 && f1.figuras.slice(1).every((f) => f.escala === 1) && !f1.figuras[0].tomada, JSON.stringify(f1.figuras.map((f) => f.escala)));
+  await boton('right', 1, true);
+  await espera(90);
+  const f2 = await estado();
+  comprobar('el agarre la toma, y el control vibra', f2.figuras[0].tomada === true && (await page.evaluate(() => window.__xrFalso.pulsos.some((p) => p.join() === 'right,0.6,40'))), JSON.stringify(f2.figuras[0]));
+  const destino = suma(L0.figuras[0], [0.35, 0.45, 0.1]);
+  await apuntar('right', der, destino);
+  await espera(90);
+  const esperada = suma(der, unidad(suma(destino, der, -1)), largoDe(suma(L0.figuras[0], der, -1)));
+  const L1 = await lugares();
+  comprobar('tomada, va con la punta del rayo, a la misma distancia del control', iguales(L1.figuras[0], esperada, 1e-6), JSON.stringify([L1.figuras[0], esperada]));
+  await boton('right', 1, false);
+  await espera(90);
+  const f3 = await estado();
+  await espera(1200);
+  const gF = await guardado();
+  comprobar('al soltar el agarre se queda donde la dejaste, y así se guarda (al milímetro)', f3.figuras[0].tomada === false && iguales((await lugares()).figuras[0], esperada, 1e-6) && iguales(gF.figuras[0].p, f3.figuras[0].p, 0.00051), JSON.stringify([gF.figuras[0].p, f3.figuras[0].p]));
+  const volteos0 = f3.volteos.join();
+  await boton('right', 1, true);
+  await espera(90);
+  await clic('right');
+  await boton('right', 1, false);
+  await espera(90);
+  const f4 = await estado();
+  comprobar('con una figura tomada, el gatillo la borra (y no voltea ninguna tarjeta)', f4.figuras.length === 7 && f4.figuras[0].tipo === 'esfera' && f4.sesion.borradas === 1 && f4.volteos.join() === volteos0, JSON.stringify([f4.figuras.map((f) => f.tipo), f4.volteos]));
+  const alAire = [0.9, 1.9, -1.2];
+  await apuntar('right', der, alAire);
+  await boton('right', 5, true);
+  await espera(200);                                        // sostenido: no debe crear más de una
+  await boton('right', 5, false);
+  await espera(90);
+  const f5 = await estado(), L2 = await lugares();
+  comprobar('B crea una figura a 60 cm del control, sobre el rayo; una por apretón, y sigue el turno de tipos', f5.figuras.length === 8 && f5.figuras[7].tipo === 'cubo' && f5.sesion.creadas === 1 && iguales(L2.figuras[7], suma(der, unidad(suma(alAire, der, -1)), 0.6), 1e-6), JSON.stringify([f5.figuras.map((f) => f.tipo), L2.figuras[7]]));
+
+  // Y crea un panel, de frente a ti.
+  const paraPanel = [-0.9, 1.7, -1.4];
+  await apuntar('left', izq, paraPanel);
+  await boton('left', 5, true);
+  await espera(120);
+  await boton('left', 5, false);
+  await espera(90);
+  const p1 = await estado(), L3 = await lugares();
+  const lugarC = suma(izq, unidad(suma(paraPanel, izq, -1)), 1.2), cabeza = [0, 1.62, 0];
+  const haciaCabeza = (pos, frente) => { const v = [cabeza[0] - pos[0], cabeza[2] - pos[2]]; return (v[0] * frente[0] + v[1] * frente[2]) / Math.hypot(v[0], v[1]); };
+  comprobar('Y crea un panel a 1.2 m del control, viéndote, con su título y su campo en la página', p1.paneles.length === 3 && p1.paneles[2].letra === 'C' && p1.paneles[2].titulo === 'PROYECTO C' && iguales(L3.paneles[2].centro, lugarC, 1e-6) && haciaCabeza(L3.paneles[2].centro, L3.paneles[2].frente) > 0.999999 && (await titulos()).join() === 'Casa Lomas,PROYECTO B,PROYECTO C' && p1.sesion.creadas === 2, JSON.stringify([p1.paneles.map((p) => p.titulo), L3.paneles[2], lugarC]));
+
+  // 5. Cables entre conectores.
+  const bocasDe = async (i) => (await armazon()).paneles[i].bocas.map((b) => b[0]);
+  await apuntar('right', der, L3.paneles[0].puertos[2]);
+  await espera(90);
+  comprobar('el conector al que apuntas crece', (await bocasDe(0)).join() === '1,1,1.5,1,1,1,1,1', (await bocasDe(0)).join());
+  await page.evaluate(() => { window.__xrFalso.pulsos.length = 0; });
+  await boton('right', 0, true);
+  await espera(90);
+  const c1 = await estado(), a1 = await armazon();
+  comprobar('el gatillo sobre un conector saca un cable: el conector se vuelve círculo completo y aparece la punta', c1.paneles[0].puertos[2] === 'jalando:completo' && c1.cableSuelto && c1.clavija && c1.cables === 0 && a1.paneles[0].bocas[2][1] === 2 && a1.paneles[0].bocas[2][2] === 1 && (await page.evaluate(() => window.__xrFalso.pulsos.some((p) => p.join() === 'right,0.5,30'))), JSON.stringify([c1.paneles[0].puertos, a1.paneles[0].bocas[2]]));
+  await apuntar('right', der, [0.2, 2.4, -1.5]);
+  await espera(120);
+  const a2 = await armazon();
+  comprobar('mientras lo jalas, el cable sigue al rayo y no deja tubos viejos sin desechar', a2.tubos.length === 1 && a2.cuenta.hechos > a1.cuenta.hechos && a2.cuenta.hechos - a2.cuenta.desechados === 1 && a2.tubos[0].args.join() === '28,0.006,6,false' && a2.tubos[0].tono === false, JSON.stringify(a2.cuenta));
+  await apuntar('right', der, L3.paneles[1].puertos[3]);
+  await espera(90);
+  const a3 = await armazon(), e3 = await estado();
+  const ancla = e3.ancla, alMarco = (p) => { const x = p[0] - ancla.x, z = p[2] - ancla.z, c = Math.cos(ancla.giroY), s = Math.sin(ancla.giroY); return [c * x - s * z, p[1] - ancla.y, s * x + c * z]; };
+  comprobar('al pasar por un conector libre de otro panel, la punta se pega a él', iguales(a3.tubos[0].hasta, alMarco(L3.paneles[1].puertos[3]), 1e-6) && iguales(a3.tubos[0].desde, puertoLocal(e3.paneles[0], 2), 1e-6) && a3.paneles[1].bocas[3][0] === 1.5, JSON.stringify([a3.tubos[0], alMarco(L3.paneles[1].puertos[3])]));
+  await page.evaluate(() => { window.__xrFalso.select('right'); window.__xrFalso.boton('right', 0, false); });
+  await espera(120);
+  const c2 = await estado(), a4 = await armazon();
+  comprobar('al soltar ahí queda conectado: un cable, los dos conectores completos y del color del cable, sin punta suelta', c2.cables === 1 && c2.paneles[0].puertos[2] === 'conectado:completo' && c2.paneles[1].puertos[3] === 'conectado:completo' && !c2.cableSuelto && !c2.clavija && c2.sesion.cablesPuestos === 1 && a4.tubos.length === 1 && a4.cuenta.hechos - a4.cuenta.desechados === 1 && (await page.evaluate(() => window.__xrFalso.pulsos.some((p) => p.join() === 'right,0.9,60'))), JSON.stringify([c2.paneles.map((p) => p.puertos), a4.cuenta]));
+  comprobar('…y ese gatillo no volteó ninguna tarjeta', c2.volteos.join() === volteos0, c2.volteos.join());
+  comprobar('el cable es una curva: sale derecho de cada conector, según el lado del panel por el que asoma', iguales(a4.tubos[0].desde, puertoLocal(c2.paneles[0], 2), 1e-6) && iguales(a4.tubos[0].hasta, puertoLocal(c2.paneles[1], 3), 1e-6), JSON.stringify(a4.tubos[0]));
+
+  // Mover un panel: gira para verte y el cable lo sigue.
+  await apuntar('left', izq, L3.paneles[1].centro);
+  await espera(90);
+  await boton('left', 1, true);
+  await espera(90);
+  const nuevoB = [-0.6, 2.6, 0.9];                          // arriba y atrás, lejos del panel A
+  await apuntar('left', izq, nuevoB);
+  await espera(120);
+  const L4 = await lugares(), c3 = await estado(), a5 = await armazon();
+  const esperadoB = suma(izq, unidad(suma(nuevoB, izq, -1)), largoDe(suma(L3.paneles[1].centro, izq, -1)));
+  comprobar('el agarre también toma un panel: va con el rayo y gira para verte', c3.paneles[1].tomada && iguales(L4.paneles[1].centro, esperadoB, 1e-6) && haciaCabeza(L4.paneles[1].centro, L4.paneles[1].frente) > 0.999999, JSON.stringify([L4.paneles[1], esperadoB]));
+  comprobar('…y el cable lo sigue: el tubo se rehace con el extremo en el conector, y el anterior se desecha', iguales(a5.tubos[0].hasta, puertoLocal(c3.paneles[1], 3), 1e-6) && a5.cuenta.hechos > a4.cuenta.hechos && a5.cuenta.hechos - a5.cuenta.desechados === 1, JSON.stringify([a5.tubos[0].hasta, puertoLocal(c3.paneles[1], 3), a5.cuenta]));
+  await boton('left', 1, false);
+  await espera(250);
+  const a6 = await armazon();
+  comprobar('quieto el panel, el cable ya no se rehace en cada cuadro', (await armazon()).cuenta.hechos === a6.cuenta.hechos && !(await estado()).paneles[1].tomada, JSON.stringify(a6.cuenta));
+
+  // Desconectar y no conectar un panel consigo mismo.
+  const L5 = await lugares();
+  await apuntar('right', der, L5.paneles[0].puertos[2]);
+  await espera(90);
+  await boton('right', 0, true);
+  await espera(90);
+  const c4 = await estado();
+  comprobar('jalar un conector que estaba conectado lo desconecta: el otro extremo vuelve a ser medio círculo gris', c4.cables === 0 && c4.paneles[0].puertos[2] === 'jalando:completo' && c4.paneles[1].puertos[3] === 'suelto:medio' && c4.sesion.cablesQuitados === 1, JSON.stringify(c4.paneles.map((p) => p.puertos)));
+  await apuntar('right', der, L5.paneles[0].puertos[3]);
+  await espera(90);
+  await page.evaluate(() => { window.__xrFalso.select('right'); window.__xrFalso.boton('right', 0, false); });
+  await espera(120);
+  const c5 = await estado(), a7 = await armazon();
+  comprobar('soltarlo sobre otro conector del mismo panel no conecta nada: el cable se guarda', c5.cables === 0 && c5.paneles[0].puertos.every((q) => q === 'suelto:medio') && !c5.cableSuelto && !c5.clavija && a7.tubos.length === 0 && a7.cuenta.hechos === a7.cuenta.desechados, JSON.stringify([c5.paneles[0].puertos, a7.cuenta]));
+  const conectar = async (pa, qa, pb, qb) => {
+    const L = await lugares();
+    await apuntar('right', der, L.paneles[pa].puertos[qa]);
+    await espera(90);
+    await boton('right', 0, true);
+    await espera(90);
+    await apuntar('right', der, L.paneles[pb].puertos[qb]);
+    await espera(90);
+    await page.evaluate(() => { window.__xrFalso.select('right'); window.__xrFalso.boton('right', 0, false); });
+    await espera(120);
+  };
+  await conectar(0, 2, 1, 3);
+  comprobar('y se puede volver a conectar', (await estado()).cables === 1);
+
+  // 6. Teclado para el título.
+  await page.evaluate(() => { window.__xrFalso.pulsos.length = 0; });
+  await apuntar('right', der, L5.paneles[0].centro);
+  await espera(90);
+  await clic('right');
+  const t0 = await estado();
+  comprobar('el gatillo sobre el cuerpo de un panel no hace nada: ni teclado ni vuelta de tarjeta', t0.teclado === null && t0.volteos.join() === volteos0, JSON.stringify([t0.teclado, t0.volteos]));
+  await apuntar('right', der, L5.paneles[0].titulo);
+  await espera(90);
+  await clic('right');
+  const t1 = await estado(), a8 = await armazon();
+  comprobar('el gatillo sobre el título abre el teclado, colgado de ese panel y por el lado en que estás', t1.teclado && t1.teclado.panel === 0 && t1.teclado.alReves === false && t1.teclado.conSistema === false && t1.teclado.teclas === 43 && a8.paneles[0].hijos === 11 && t1.volteos.join() === volteos0, JSON.stringify(t1.teclado));
+  const teclear = async (...ids) => { for (const id of ids) { await apuntar('right', der, (await lugares()).teclas[id]); await espera(80); await clic('right'); } };
+  await apuntar('right', der, (await lugares()).teclas.Q);
+  await espera(90);
+  const luz = await page.evaluate(() => {
+    const a = window.__three.escena.children[0].children, panel = a.find((c) => c.type === 'Group' && c.children[2]?.geometry?.type === 'CircleGeometry');
+    const [tabla, resalte] = panel.children[10].children;
+    return { visible: resalte.visible, orden: [tabla.renderOrder, resalte.renderOrder], pos: [resalte.position.x, resalte.position.y, resalte.position.z], escala: [resalte.scale.x, resalte.scale.y], fondo: resalte.material.depthWrite, tabla: [tabla.geometry.args[0], tabla.geometry.args[1], tabla.material.transparent, tabla.material.toneMapped, tabla.material.map.image.width] };
+  });
+  comprobar('la tecla a la que apuntas se resalta: un recuadro de su tamaño, encima de la tabla y dibujado después de ella', (await estado()).teclado.resalte === true && luz.visible && luz.orden[1] > luz.orden[0] && iguales(luz.pos, [-0.405, 0.035, 0.002], 1e-9) && iguales(luz.escala, [0.09, 0.09], 1e-12) && luz.fondo === false && cerca(luz.tabla[0], 0.96, 1e-12) && cerca(luz.tabla[1], 0.62, 1e-12) && luz.tabla.slice(2).join() === 'true,false,1024', JSON.stringify(luz));
+  for (let i = 0; i < 10; i++) await teclear('borrar');
+  const t2 = await estado();
+  comprobar('BORRAR quita letra por letra hasta dejar el título vacío', t2.paneles[0].titulo === '' && (await titulos())[0] === '', JSON.stringify(t2.paneles[0].titulo));
+  await teclear('borrar', 'espacio', 'C');
+  comprobar('borrar de más o empezar con un espacio no hace nada; cada tecla llega al panel y al campo de la página', (await estado()).paneles[0].titulo === 'C' && (await titulos())[0] === 'C');
+  await teclear('A', 'S', 'A', 'espacio', 'espacio', '1', 'Ñ', '.', '-');
+  const t3 = await estado();
+  comprobar('letras, números, signos y un solo espacio seguido', t3.paneles[0].titulo === 'CASA 1Ñ.-' && t3.teclado.panel === 0, JSON.stringify(t3.paneles[0].titulo));
+  const Lk = await lugares();
+  await apuntar('right', der, suma(Lk.teclas['1'], suma(Lk.teclas['1'], Lk.teclas.Q, -1)));   // un renglón arriba de los números: la franja donde se lee el título
+  await espera(90);
+  await clic('right');
+  const t4 = await estado();
+  comprobar('un gatillo sobre el teclado pero fuera de las teclas no escribe ni voltea nada', t4.paneles[0].titulo === 'CASA 1Ñ.-' && t4.teclado.resalte === false && t4.volteos.join() === volteos0, JSON.stringify([t4.paneles[0].titulo, t4.volteos]));
+  await teclear('borrar', 'borrar', 'borrar', 'listo');
+  const t5 = await estado(), a9 = await armazon();
+  comprobar('LISTO guarda el teclado y deja el título puesto', t5.teclado === null && t5.paneles[0].titulo === 'CASA 1' && (await titulos())[0] === 'CASA 1' && a9.paneles[0].hijos === 10, JSON.stringify([t5.teclado, t5.paneles[0].titulo]));
+  comprobar('cada tecla hace vibrar el control', (await page.evaluate(() => window.__xrFalso.pulsos.filter((p) => p.join() === 'right,0.4,20').length)) >= 20);
+
+  // Gatillo sin apuntar a nada del tablero: sigue volteando la tarjeta que miras.
+  await apuntar('right', der, [0.4, 4, -1]);
+  await espera(90);
+  await clic('right');
+  await espera(800);
+  const t6 = await estado();
+  comprobar('apuntando al aire, el gatillo sigue volteando la tarjeta que miras', t6.volteos.join() !== volteos0 && cerca(t6.volteos[0], Number(volteos0.split(',')[0]) + Math.PI, 1e-9), t6.volteos.join());
+
+  // 7. Borrar un panel que tiene un cable: el cable se va con él y los demás paneles suben de letra.
+  const L6 = await lugares();
+  const lienzoB = () => page.evaluate(() => { const u = window.__three.lienzos[8].toDataURL(); return `${u.length}:${u.slice(-64)}`; });
+  const sinAviso = await lienzoB();
+  await apuntar('left', izq, L6.paneles[1].centro);
+  await espera(90);
+  await boton('left', 1, true);
+  await espera(90);
+  await clic('left');
+  const b0 = await estado(), conAviso = await lienzoB();
+  comprobar('con un panel tomado, el primer gatillo no lo borra: lo avisa sobre el propio panel y vibra', b0.paneles.length === 3 && b0.paneles[1].aviso === true && b0.paneles[1].tomada && b0.cables === 1 && conAviso !== sinAviso && b0.sesion.borradas === 1, JSON.stringify([b0.paneles.map((p) => p.aviso), b0.cables]));
+  await boton('left', 1, false);
+  await espera(90);
+  const b00 = await estado();
+  comprobar('…y si lo sueltas, el aviso se quita y el panel sigue ahí', b00.paneles.length === 3 && b00.paneles[1].aviso === false && (await lienzoB()) === sinAviso, JSON.stringify(b00.paneles.map((p) => p.aviso)));
+  await boton('left', 1, true);
+  await espera(90);
+  await clic('left');
+  await espera(3200);                                       // el aviso dura 3 s
+  const b01 = await estado();
+  comprobar('…y si esperas más de 3 s, también se quita solo', b01.paneles.length === 3 && b01.paneles[1].aviso === false && b01.paneles[1].tomada, JSON.stringify(b01.paneles.map((p) => p.aviso)));
+  await clic('left');
+  await clic('left');
+  await boton('left', 1, false);
+  await espera(90);
+  const b1 = await estado(), a10 = await armazon();
+  comprobar('el gatillo dos veces seguidas sí lo borra, junto con su cable; el conector del otro extremo queda suelto', b1.paneles.length === 2 && b1.cables === 0 && b1.paneles[0].puertos.every((q) => q === 'suelto:medio') && a10.tubos.length === 0 && a10.cuenta.hechos === a10.cuenta.desechados && b1.sesion.borradas === 2, JSON.stringify([b1.paneles.map((p) => p.titulo), b1.cables, a10.cuenta]));
+  comprobar('…el que seguía sube de letra, y la página lista los que quedan', b1.paneles.map((p) => `${p.letra}:${p.titulo}`).join() === 'A:CASA 1,B:PROYECTO C' && (await titulos()).join() === 'CASA 1,PROYECTO C', JSON.stringify(b1.paneles.map((p) => `${p.letra}:${p.titulo}`)));
+  await conectar(0, 3, 1, 6);
+  comprobar('un cable nuevo entre los dos que quedan', (await estado()).cables === 1);
+
+  // 8. Un control que se pierde de vista suelta lo que traía.
+  const L7 = await lugares();
+  await apuntar('left', izq, L7.figuras[2]);
+  await espera(90);
+  await boton('left', 1, true);
+  await espera(90);
+  const tomada = (await estado()).figuras[2].tomada;
+  await page.evaluate(() => { window.__xrFalso.mando('left').__perdido = true; });
+  await espera(120);
+  const perdido = await estado();
+  await page.evaluate(() => { window.__xrFalso.mando('left').__perdido = false; });
+  await espera(120);
+  const devuelta = await estado();
+  comprobar('si el visor pierde un control, lo que llevaba se suelta y su rayo se apaga; al volver, con el agarre aún apretado, lo retoma', tomada === true && perdido.figuras[2].tomada === false && perdido.rayos.join() === 'true,false' && devuelta.figuras[2].tomada === true && devuelta.rayos.join() === 'true,true', JSON.stringify([tomada, perdido.figuras[2].tomada, perdido.rayos, devuelta.figuras[2].tomada]));
+  await boton('left', 1, false);
+  await espera(90);
+
+  // 9. Al salir: resumen, todo suelto y el tablero guardado.
+  await salir(page);
+  const resumen = await page.textContent('#resumen'), fin = await estado(), g2 = await guardado();
+  console.log(`      resumen: ${resumen}`);
+  comprobar('el resumen cuenta el recorrido, lo creado y borrado, y los recentrados', ['figuras: 8, paneles: 2, cables: 1 (creadas 2, borradas 2)', 'regresos al inicio: 1, recentrados: 1', 'recorrido: '].every((t) => resumen.includes(t)), resumen);
+  comprobar('al salir no queda nada tomado, ni rayos, ni teclado, ni cable a medias', fin.rayos.join() === 'false,false' && fin.figuras.every((f) => !f.tomada && f.escala === 1) && fin.paneles.every((p) => !p.tomada) && fin.teclado === null && !fin.cableSuelto, JSON.stringify([fin.rayos, fin.teclado]));
+  comprobar('…y el tablero quedó guardado tal como está: títulos, el cable entre A y B y las ocho figuras', g2.paneles.map((p) => p.t).join() === 'CASA 1,PROYECTO C' && JSON.stringify(g2.cables) === '[[0,3,1,6]]' && g2.figuras.length === 8 && g2.figuras.map((f) => f.k).join() === '1,2,3,4,5,6,7,0' && fin.pendiente === false, JSON.stringify(g2));
+  comprobar('sin excepciones ni errores en el registro durante todo el recorrido', errores.length === 0 && (await erroresDeRegistro(page)).length === 0, JSON.stringify([errores, await erroresDeRegistro(page)]));
+
+  // 10. Cerrar y volver a abrir la página: el tablero sigue ahí.
+  const antes = { paneles: fin.paneles, figuras: fin.figuras };
+  await page.reload();
+  await page.waitForFunction(() => window.gravimind, null, { timeout: 15000 });
+  await espera(200);
+  const r1 = await estado(), a11 = await armazon();
+  const mm = (p) => p.map((v) => Math.round(v * 1000) / 1000);
+  comprobar('al volver a abrir, el tablero se recupera: mismos títulos, mismo cable, mismas figuras en su lugar', r1.paneles.map((p) => `${p.letra}:${p.titulo}`).join() === 'A:CASA 1,B:PROYECTO C' && r1.cables === 1 && r1.paneles[0].puertos[3] === 'conectado:completo' && r1.paneles[1].puertos[6] === 'conectado:completo' && r1.figuras.length === 8 && r1.figuras.every((f, i) => f.tipo === antes.figuras[i].tipo && iguales(f.p, mm(antes.figuras[i].p), 1e-9)) && r1.paneles.every((p, i) => iguales(p.p, mm(antes.paneles[i].p), 1e-9) && cerca(p.giro, antes.paneles[i].giro, 1e-3)), JSON.stringify([r1.paneles, r1.cables]));
+  comprobar('…con su cable dibujado entre los dos conectores, y avisado en el registro y en la página', a11.tubos.length === 1 && iguales(a11.tubos[0].desde, puertoLocal(r1.paneles[0], 3), 1e-6) && iguales(a11.tubos[0].hasta, puertoLocal(r1.paneles[1], 6), 1e-6) && (await registro(page)).some((r) => r.includes('Tablero recuperado de este navegador: 2 paneles, 8 figuras, 1 cables')) && (await titulos()).join() === 'CASA 1,PROYECTO C' && (await page.textContent('#estado-tablero')).startsWith('2 paneles, 8 figuras, 1 cables.'), JSON.stringify(a11.tubos));
+  comprobar('recuperar no cuenta como cambio: no vuelve a guardar por su cuenta', r1.pendiente === false && errores.length === 0, errores.join(' | '));
+
+  // 11. El teclado del visor (con dictado), cuando el navegador dice que lo tiene.
+  await page.evaluate(() => { window.__xrFalso.tecladoSistema = true; });
+  await entrarConMandos(page);
+  const manoD = [0.5, 1.3, 0.1];
+  await apuntar('right', manoD, (await lugares()).paneles[0].titulo);
+  await espera(90);
+  await clic('right');
+  const s1 = await estado();
+  comprobar('si el navegador ofrece el teclado del visor, el teclado trae una tecla más para llamarlo', s1.teclado?.conSistema === true && s1.teclado.teclas === 44 && Boolean((await lugares()).teclas.sistema), JSON.stringify(s1.teclado));
+  await apuntar('right', manoD, (await lugares()).teclas.sistema);
+  await espera(90);
+  await clic('right');
+  const enfocado = await page.evaluate(() => { const campos = [...document.querySelectorAll('#titulos input')]; return [campos.indexOf(document.activeElement), document.activeElement.value]; });
+  await page.evaluate(() => { const c = document.activeElement; c.value = 'Estudio Polanco'; c.dispatchEvent(new Event('input', { bubbles: true })); });
+  await espera(90);
+  const s2 = await estado();
+  comprobar('esa tecla pone el foco en el campo de ese panel, y lo que ahí se escribe o se dicta llega al título', enfocado[0] === 0 && enfocado[1] === 'CASA 1' && s2.paneles[0].titulo === 'Estudio Polanco' && s2.teclado?.panel === 0, JSON.stringify([enfocado, s2.paneles[0].titulo]));
+  await apuntar('right', manoD, (await lugares()).teclas.listo);
+  await espera(90);
+  await clic('right');
+  await salir(page);
+  comprobar('y queda guardado', (await guardado()).paneles[0].t === 'Estudio Polanco' && errores.length === 0, JSON.stringify((await guardado()).paneles[0]));
+
+  // 12. Volver al tablero de muestra: pide confirmar y borra lo guardado.
+  await page.click('#b-muestra');
+  comprobar('«Volver al tablero de muestra» pregunta antes de borrar', (await page.textContent('#b-muestra')).startsWith('¿Seguro?') && (await guardado()) !== null);
+  await Promise.all([page.waitForNavigation(), page.click('#b-muestra')]);
+  await page.waitForFunction(() => window.gravimind, null, { timeout: 15000 });
+  await espera(200);
+  const m1 = await estado();
+  comprobar('al confirmar, lo guardado se borra y la página abre con el tablero de muestra', (await guardado()) === null && m1.paneles.map((p) => p.titulo).join() === 'PROYECTO A,PROYECTO B' && m1.figuras.length === 8 && m1.cables === 0 && errores.length === 0, JSON.stringify([m1.paneles.map((p) => p.titulo), errores]));
+  await context.close();
+}
+
+async function escenarioTableroGuardado(browser) {
+  console.log('\nJ. Tablero guardado: lo que se recupera, lo que se descarta y un panel visto por detrás');
+  // Un tablero guardado a mano: un panel que te da la espalda, y basura que debe descartarse.
+  const tablero = { v: 1,
+    paneles: [{ t: '  ATRÁS\n', p: [0.9, -0.05, 0.8], g: Math.PI }, { t: 7, p: [-0.9, -0.05, 0.8], g: 0 }],
+    cables: [[0, 1, 1, 2], [0, 1, 1, 3], [0, 9, 1, 0], [0, 0, 0, 4], [0, 0, 5, 0], 'x', [1.5, 0, 0, 0]],
+    figuras: [{ k: 3, p: [0, -0.5, 1.2] }, { k: 99, p: [0, 0, 0] }, { k: 1, p: [0, 0, 'x'] }, null, { k: 7, p: [0.2, -0.5, 1.2] }] };
+  const conGuardado = async (valor, query = '') => {
+    const r = await abrir(browser, { query, antes: `localStorage.setItem('${CLAVE}', ${JSON.stringify(valor)});` });
+    return r;
+  };
+  const { page, context, errores } = await conGuardado(JSON.stringify(tablero));
+  const { estado, lugares, guardado, apuntar, boton, clic, armazon } = ayudantes(page);
+  const e0 = await estado();
+  comprobar('de un tablero guardado se toma lo que tiene sentido: títulos limpios (o vacíos), figuras válidas y un solo cable por conector', e0.paneles.map((p) => p.titulo).join('|') === 'ATRÁS|' && e0.figuras.map((f) => f.tipo).join() === 'cono,icosaedro' && e0.cables === 1 && e0.paneles[0].puertos[1] === 'conectado:completo' && e0.paneles[1].puertos[2] === 'conectado:completo' && e0.paneles[1].puertos[3] === 'suelto:medio', JSON.stringify([e0.paneles, e0.figuras, e0.cables]));
+  comprobar('…sin errores, y sin reescribir lo guardado mientras no cambies nada', errores.length === 0 && (await erroresDeRegistro(page)).length === 0 && JSON.stringify(await guardado()) === JSON.stringify(tablero), JSON.stringify(errores));
+
+  await entrarConMandos(page);
+  const mano = [0.5, 1.3, 0.1], cabeza = [0.3, 1.62, 0.2];
+  const L0 = await lugares();
+  const detras = (l) => (cabeza[0] - l.centro[0]) * l.frente[0] + (cabeza[2] - l.centro[2]) * l.frente[2] < 0;
+  comprobar('el primer panel te da la espalda', detras(L0.paneles[0]) && !detras(L0.paneles[1]), JSON.stringify(L0.paneles.map((l) => l.frente)));
+  await apuntar('right', mano, L0.paneles[0].titulo);
+  await espera(90);
+  await clic('right');
+  const t1 = await estado(), Lk = await lugares();
+  const enMedio = [(Lk.teclas.T[0] + Lk.teclas.Y[0]) / 2, 0, (Lk.teclas.T[2] + Lk.teclas.Y[2]) / 2];   // el centro del teclado, visto desde arriba
+  const haciaTi = (enMedio[0] - L0.paneles[0].centro[0]) * (cabeza[0] - L0.paneles[0].centro[0]) + (enMedio[2] - L0.paneles[0].centro[2]) * (cabeza[2] - L0.paneles[0].centro[2]);
+  comprobar('visto por detrás, el título también se edita: el teclado sale del lado en que estás', t1.teclado?.panel === 0 && t1.teclado.alReves === true && haciaTi > 0, JSON.stringify([t1.teclado, haciaTi]));
+  for (const id of ['espacio', '2']) { await apuntar('right', mano, (await lugares()).teclas[id]); await espera(80); await clic('right'); }
+  comprobar('…y sus teclas responden donde se ven', (await estado()).paneles[0].titulo === 'ATRÁS 2', (await estado()).paneles[0].titulo);
+  await apuntar('right', mano, (await lugares()).teclas.listo);
+  await espera(80);
+  await clic('right');
+
+  // Tomar por detrás un panel: sigue dándote la misma cara.
+  await apuntar('right', mano, L0.paneles[0].centro);
+  await espera(90);
+  await boton('right', 1, true);
+  await espera(90);
+  await apuntar('right', mano, [L0.paneles[0].centro[0] + 0.5, L0.paneles[0].centro[1] + 0.2, L0.paneles[0].centro[2] - 0.4]);
+  await espera(120);
+  const L1 = await lugares();
+  const alineado = (l) => { const v = [cabeza[0] - l.centro[0], cabeza[2] - l.centro[2]]; return (v[0] * l.frente[0] + v[1] * l.frente[2]) / Math.hypot(v[0], v[1]); };
+  comprobar('un panel tomado por detrás gira para verte, pero te sigue mostrando la espalda', alineado(L1.paneles[0]) < -0.999999 && (await estado()).paneles[0].tomada, String(alineado(L1.paneles[0])));
+  await boton('right', 1, false);
+  await espera(90);
+  const a1 = await armazon();
+  comprobar('…y su cable sigue pegado a los dos conectores', a1.tubos.length === 1 && iguales(a1.tubos[0].desde, puertoLocal((await estado()).paneles[0], 1), 1e-6) && iguales(a1.tubos[0].hasta, puertoLocal((await estado()).paneles[1], 2), 1e-6), JSON.stringify(a1.tubos));
+  await salir(page);
+  comprobar('sin excepciones', errores.length === 0 && (await erroresDeRegistro(page)).length === 0, JSON.stringify([errores, await erroresDeRegistro(page)]));
+  await context.close();
+
+  // Lo guardado no se entiende: aviso y tablero de muestra.
+  for (const [nombre, valor] of [['no es JSON', '{{no'], ['otra versión', JSON.stringify({ v: 2, paneles: [], cables: [], figuras: [] })], ['un panel roto', JSON.stringify({ v: 1, paneles: [{ t: 'A', p: [0, 0], g: 0 }], cables: [], figuras: [] })]]) {
+    const r = await conGuardado(valor);
+    const e = await r.page.evaluate(() => window.gravimind.estado());
+    comprobar(`guardado ilegible (${nombre}): avisa y abre el tablero de muestra, sin tronar`, e.paneles.length === 2 && e.figuras.length === 8 && (await registro(r.page)).some((x) => x.startsWith('aviso') && x.includes('no se pudo leer')) && r.errores.length === 0 && (await erroresDeRegistro(r.page)).length === 0, JSON.stringify([e.paneles.length, await registro(r.page)]));
+    await r.context.close();
+  }
+  const vacio = await conGuardado(JSON.stringify({ v: 1, paneles: [], cables: [], figuras: [] }));
+  const ev = await vacio.page.evaluate(() => window.gravimind.estado());
+  comprobar('un tablero guardado vacío se respeta: si lo borraste todo, abre vacío', ev.paneles.length === 0 && ev.figuras.length === 0 && vacio.errores.length === 0 && (await vacio.page.textContent('#estado-tablero')).startsWith('0 paneles, 0 figuras, 0 cables.'), JSON.stringify(ev.paneles));
+  await vacio.context.close();
+}
+
+async function escenarioInterruptores(browser) {
+  console.log('\nK. Interruptores: apagar por separado lo nuevo');
+  // Modo seguro.
+  const seguro = await abrir(browser, { query: '?seguro=1' });
+  let h = ayudantes(seguro.page);
+  const s0 = await seguro.page.evaluate(() => ({ a: window.gravimind.ajustes, e: window.gravimind.estado(), hijos: [window.__three.escena.children.length, window.__three.escena.children[0].children.length], nota: document.getElementById('estado-tablero').textContent }));
+  comprobar('?seguro=1 apaga acciones, guardado, figuras, paneles, letrero, corrido y rejilla, y lo avisa', [s0.a.acciones, s0.a.guardar, s0.a.figuras, s0.a.paneles, s0.a.ayuda, s0.a.vel, s0.a.piso].every((v) => v === 0) && s0.e.figuras.length === 0 && s0.e.paneles.length === 0 && s0.hijos[1] === 8 && (await registro(seguro.page)).some((r) => r.startsWith('aviso') && r.includes('Modo seguro')) && s0.nota.includes('No se guarda'), JSON.stringify([s0.a, s0.hijos]));
+  await entrarConMandos(seguro.page);
+  await h.eje('right', 0, -0.9);
+  await espera(900);
+  await h.eje('right', 0, 0);
+  await espera(100);
+  const s1 = await h.vista();
+  comprobar('…dentro del visor quedan el giro y los saltos: sostener la palanca da un solo salto, sin corrido, sin rayos y sin rejilla', s1.s.saltos === 1 && cerca(Math.hypot(s1.pos[0] - 0.3, s1.pos[2] - 0.2), 0.5, 1e-6) && s1.rayos.join() === 'false,false' && s1.piso === 0, JSON.stringify([s1.pos, s1.rayos, s1.piso]));
+  const volteos = (await h.estado()).volteos.join();
+  await h.boton('right', 1, true);
+  await h.boton('right', 5, true);
+  await espera(120);
+  await h.clic('right');
+  await espera(100);
+  const s2 = await h.estado();
+  comprobar('…los botones no crean ni toman nada, y el gatillo sigue volteando la tarjeta', s2.figuras.length === 0 && s2.paneles.length === 0 && s2.volteos.join() !== volteos && seguro.errores.length === 0, JSON.stringify([s2.figuras.length, s2.volteos]));
+  await salir(seguro.page);
+  comprobar('…y no guarda nada', (await h.guardado()) === null && (await erroresDeRegistro(seguro.page)).length === 0);
+  await seguro.context.close();
+
+  // Solo las acciones apagadas.
+  const sinManos = await abrir(browser, { query: '?acciones=0' });
+  h = ayudantes(sinManos.page);
+  await entrarConMandos(sinManos.page);
+  const L = await h.lugares();
+  await h.apuntar('right', [0.5, 1.3, 0.1], L.figuras[0]);
+  await h.boton('right', 1, true);
+  await espera(150);
+  const n0 = await h.estado();
+  await h.boton('right', 1, false);
+  await h.eje('left', 0, -0.9);
+  await espera(110);
+  await h.eje('left', 0, 0);
+  await espera(100);
+  const n1 = await h.vista();
+  comprobar('?acciones=0: las figuras y los paneles están, pero los controles no señalan ni toman; moverse sigue igual', n0.figuras.length === 8 && n0.paneles.length === 2 && !n0.figuras[0].tomada && n0.figuras[0].escala === 1 && n0.rayos.join() === 'false,false' && n1.s.saltos === 1 && cerca(n1.pos[1], 2.12, 1e-6) && sinManos.errores.length === 0, JSON.stringify([n0.rayos, n1.pos]));
+  await salir(sinManos.page);
+  await sinManos.context.close();
+
+  // Los controles fallan: un cuadro malo se perdona; cinco seguidos apagan sus acciones, y lo demás sigue.
+  const falla = await abrir(browser);
+  h = ayudantes(falla.page);
+  await entrarConMandos(falla.page);
+  await falla.page.evaluate(() => { window.__xrFalso.fallarPoses = 2; });
+  await espera(250);
+  const k1 = await h.estado(), reg1 = await registro(falla.page);
+  comprobar('si los controles fallan un par de cuadros, la página lo avisa una sola vez y sigue con ellos', k1.sesion.sinManos === false && k1.sesion.fallasDeManos === 0 && k1.rayos.join() === 'true,true' && reg1.filter((r) => r.startsWith('aviso') && r.includes('Los controles fallaron en un cuadro: InvalidStateError')).length === 1 && reg1.every((r) => !r.startsWith('error')), JSON.stringify([k1.sesion.sinManos, k1.rayos, reg1.slice(0, 3)]));
+  await falla.page.evaluate(() => { window.__xrFalso.fallarPoses = 9; });
+  await espera(350);
+  const rendersAntes = await falla.page.evaluate(() => window.__three.renders);
+  await h.eje('right', 0, -0.9);
+  await espera(110);
+  await h.eje('right', 0, 0);
+  await espera(150);
+  const k2 = await h.vista(), reg2 = await registro(falla.page);
+  comprobar('si fallan cinco cuadros seguidos, sus acciones se apagan en esa sesión, con aviso; moverse y dibujar siguen', k2.s.sinManos === true && k2.rayos.join() === 'false,false' && reg2.filter((r) => r.startsWith('error') && r.includes('Las acciones de los controles se apagan en esta sesión')).length === 1 && reg2.filter((r) => r.includes('fallaron en un cuadro')).length === 1 && k2.s.saltos === 1 && (await falla.page.evaluate(() => window.__three.renders)) > rendersAntes && falla.errores.length === 0, JSON.stringify([k2.s.sinManos, k2.rayos, k2.s.saltos, reg2.slice(0, 3)]));
+  await salir(falla.page);
+  await falla.context.close();
+
+  // Sin guardar.
+  const sinGuardar = await abrir(browser, { query: '?guardar=0', antes: `localStorage.setItem('${CLAVE}', ${JSON.stringify(JSON.stringify({ v: 1, paneles: [], cables: [], figuras: [] }))});` });
+  h = ayudantes(sinGuardar.page);
+  const g0 = await h.estado();
+  await sinGuardar.page.fill('#titulos input >> nth=0', 'No se guarda');
+  await espera(1300);
+  comprobar('?guardar=0: no lee lo guardado (abre el tablero de muestra) ni lo toca al cambiar algo, y la página lo dice', g0.paneles.length === 2 && (await h.estado()).paneles[0].titulo === 'No se guarda' && JSON.stringify(await h.guardado()) === JSON.stringify({ v: 1, paneles: [], cables: [], figuras: [] }) && (await sinGuardar.page.textContent('#estado-tablero')).includes('No se guarda') && sinGuardar.errores.length === 0, await sinGuardar.page.textContent('#estado-tablero'));
+  await sinGuardar.context.close();
+
+  // Sin figuras ni paneles de muestra.
+  const pelon = await abrir(browser, { query: '?figuras=0&paneles=0&ayuda=0' });
+  const p0 = await pelon.page.evaluate(() => ({ e: window.gravimind.estado(), hijos: window.__three.escena.children[0].children.length, campos: document.querySelectorAll('#titulos input').length }));
+  comprobar('?figuras=0&paneles=0&ayuda=0: la escena queda como en la 0.2.4, más la punta del cable escondida', p0.e.figuras.length === 0 && p0.e.paneles.length === 0 && p0.hijos === 8 && p0.campos === 0 && pelon.errores.length === 0, JSON.stringify(p0.hijos));
+  await pelon.context.close();
+}
+
 (async () => {
   fs.mkdirSync(salida, { recursive: true });
   const browser = await chromium.launch();
@@ -657,6 +1323,9 @@ async function capturaAngosta(browser) {
     await escenarioFondo(browser);
     await escenarioIncrustada(browser);
     await capturaAngosta(browser);
+    await escenarioTablero(browser);
+    await escenarioTableroGuardado(browser);
+    await escenarioInterruptores(browser);
   } catch (e) {
     fallas++;
     console.log(`\nLA PRUEBA SE CAYÓ: ${e.stack}`);

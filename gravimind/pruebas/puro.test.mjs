@@ -9,7 +9,10 @@ assert.ok(bloque, 'no encontré el bloque <puro>');
 const P = new Function(`${bloque[1]}
 return { crearRejilla, medir, evDeReferencia, evObjetivo, adaptar, frenteDe, colocacion, entornoDeRespaldo, conSigno,
   rayoContraRectangulo, rayoContraEsfera, dioptriasDeLaMirada, pupila, circuloDeConfusion, margenDePanel, desenfoqueDeFondo, adaptarFoco,
-  pintarPlano, objetivoDeLaMirada, ejeDePalanca, ejeVerticalDePalanca, pasoDePalanca, origenParaGirar, origenParaAvanzar };`)();
+  pintarPlano, objetivoDeLaMirada, ejeDePalanca, ejeVerticalDePalanca, pasoDePalanca, origenParaGirar,
+  velocidadDeCorrido, pulsoDePalanca, pasoConRepeticion, rumboHorizontal, repartirPalancas, movimientoDelCuadro,
+  alAncla, delAncla, puertosDePanel, delPanel, curvaDeCable, apuntado, puntoEnRectangulo, rectanguloDePanel, detrasDePanel, giroParaVer,
+  letraDePanel, teclasDelTeclado, teclaEn, aplicarTecla, limpiarTitulo, empacarTablero, leerTablero };`)();
 
 let pasadas = 0;
 function prueba(nombre, fn) {
@@ -446,54 +449,320 @@ prueba('doce saltos de 30° dan la vuelta completa; dos de 45° equivalen a uno 
   assert.ok(a.every((v, i) => cerca(v, b[i], 1e-9)), `${a} vs ${b}`);
 });
 
-console.log('saltos hacia adelante y hacia atrás');
+console.log('moverse: saltos, corrido, subir y bajar');
 prueba('ejeVerticalDePalanca: el vertical de la palanca (eje 3) y, si el control no la trae, el segundo eje', () => {
   assert.equal(P.ejeVerticalDePalanca([0, 0, 0.7, -0.2]), -0.2);
   assert.equal(P.ejeVerticalDePalanca([0.5, 0.1]), 0.1);
   assert.equal(P.ejeVerticalDePalanca([]), 0); assert.equal(P.ejeVerticalDePalanca(undefined), 0);
   assert.equal(P.ejeVerticalDePalanca([0, 0, 0, NaN]), 0);
 });
-function poseTrasAvanzar(pose, metros) {                              // mismo modelo de espacio desplazado que en el giro
-  const o = P.origenParaAvanzar(P.frenteDe(pose.q), metros);
-  if (!o) return null;
-  const inv = conjugado(o.orientacion);
-  const [x, y, z] = rotar(inv, [pose.p.x - o.posicion.x, pose.p.y - o.posicion.y, pose.p.z - o.posicion.z]);
-  return { p: { x, y, z }, q: producto(inv, pose.q), o };
+// El modelo de espacio desplazado, para trasladarse: la página pone el origen nuevo en −d, sin girarlo.
+function poseTrasMover(pose, d) {
+  return { p: { x: pose.p.x + d[0], y: pose.p.y + d[1], z: pose.p.z + d[2] }, q: pose.q };
 }
-prueba('medio metro mirando a −Z te lleva medio metro hacia −Z, sin girarte ni cambiarte de altura', () => {
-  const d = poseTrasAvanzar({ p: { x: 0.3, y: 1.62, z: 0.2 }, q: identidad }, 0.5), f = P.frenteDe(d.q);
-  assert.ok(cerca(d.p.x, 0.3, 1e-12) && cerca(d.p.y, 1.62, 1e-12) && cerca(d.p.z, -0.3, 1e-12), JSON.stringify(d.p));
-  assert.ok(cerca(f[0], 0, 1e-12) && cerca(f[2], -1, 1e-12));
-  assert.equal(d.o.posicion.w, 1); assert.equal(d.o.posicion.y, 0);
+const AJ = { giro: 30, paso: 0.5, vel: 1.5, velmax: 6 };
+const estadosNuevos = () => ({ giro: { armada: true, vista: false, ultimo: 0 }, sube: { armada: true, desde: 0 }, mueve: { armada: true, desde: 0 } });
+const DOS = (izq, der) => ({ visto: true, izq: { x: izq[0], y: izq[1] }, der: { x: der[0], y: der[1] }, sola: null });
+const UNA = (p) => ({ visto: true, izq: null, der: null, sola: { x: p[0], y: p[1] } });
+const AL_FRENTE = [0, -1];                                            // rumbo horizontal [x, z] de quien mira a −Z
+
+prueba('velocidadDeCorrido: arranca en vel, sube parejo y llega a velmax a los 3 s', () => {
+  assert.equal(P.velocidadDeCorrido(0, 1.5, 6), 1.5);
+  assert.ok(cerca(P.velocidadDeCorrido(1.5, 1.5, 6), 3.75, 1e-12));
+  assert.equal(P.velocidadDeCorrido(3, 1.5, 6), 6); assert.equal(P.velocidadDeCorrido(30, 1.5, 6), 6);
+  assert.equal(P.velocidadDeCorrido(-1, 1.5, 6), 1.5);
+  assert.equal(P.velocidadDeCorrido(2, 4, 1), 4, 'un tope más bajo que el arranque no frena');
+  assert.ok(cerca(P.velocidadDeCorrido(1, 2, 4, 2), 3, 1e-12));
 });
-prueba('avanzas hacia donde mira tu cabeza, solo en horizontal, justo la distancia pedida; hacia atrás, lo contrario (500 casos al azar)', () => {
-  const rnd = semilla(123);
-  let probados = 0;
-  for (let i = 0; i < 500; i++) {
-    const antes = { p: { x: rnd() * 8 - 4, y: rnd() * 2, z: rnd() * 8 - 4 }, q: cuatAleatorio(rnd) };
-    const f = P.frenteDe(antes.q), largo = Math.hypot(f[0], f[2]), metros = rnd() * 4 - 2;
-    const d = poseTrasAvanzar(antes, metros);
-    if (largo < 0.05) { assert.equal(d, null); continue; }
-    probados++;
-    const mov = [d.p.x - antes.p.x, d.p.y - antes.p.y, d.p.z - antes.p.z];
-    assert.ok(cerca(mov[1], 0, 1e-9), 'cambió de altura');
-    assert.ok(cerca(mov[0], (metros * f[0]) / largo, 1e-9) && cerca(mov[2], (metros * f[2]) / largo, 1e-9), `se movió ${mov}`);
-    assert.ok(cerca(Math.hypot(mov[0], mov[2]), Math.abs(metros), 1e-9));
-    const f1 = P.frenteDe(d.q);
-    assert.ok(f.every((v, k) => cerca(v, f1[k], 1e-12)), 'cambió hacia dónde miras');
+prueba('pulsoDePalanca: un salto al empujar; si sigue empujada 0.35 s, corre hasta que se suelta', () => {
+  const e = { armada: true, desde: 0 };
+  assert.deepEqual(P.pulsoDePalanca(e, 0.2, 0.9), { salto: 0, corrido: 0 });
+  assert.deepEqual(P.pulsoDePalanca(e, 0.7, 1.0), { salto: 1, corrido: 0 });
+  assert.deepEqual(P.pulsoDePalanca(e, 0.7, 1.2), { salto: 0, corrido: 0 }, 'todavía dentro de la espera');
+  assert.ok(cerca(P.pulsoDePalanca(e, 0.9, 1.4).corrido, 0.05, 1e-12));
+  assert.ok(cerca(P.pulsoDePalanca(e, 1, 2.35).corrido, 1, 1e-12));
+  assert.ok(cerca(P.pulsoDePalanca(e, 0.5, 2.5).corrido, 1.15, 1e-12), 'a medio empujar sigue corriendo');
+  assert.deepEqual(P.pulsoDePalanca(e, 0.2, 2.6), { salto: 0, corrido: 0 });
+  assert.deepEqual(P.pulsoDePalanca(e, 0.7, 2.7), { salto: 1, corrido: 0 }, 'tras soltarla, el siguiente empujón vuelve a saltar');
+  assert.deepEqual(P.pulsoDePalanca({ armada: true, desde: 0 }, NaN, 1), { salto: 0, corrido: 0 });
+});
+prueba('pasoConRepeticion: un giro al empujar y otro cada 0.45 s mientras siga empujada', () => {
+  const e = { armada: true, ultimo: 0 };
+  const serie = [[0.9, 10], [0.9, 10.2], [0.9, 10.46], [0.9, 10.6], [0.9, 10.92], [0.5, 11.4], [0.1, 11.5], [-0.9, 11.6], [-0.9, 11.7], [-0.9, 12.07]];
+  assert.deepEqual(serie.map(([x, t]) => P.pasoConRepeticion(e, x, t)), [1, 0, 1, 0, 1, 0, 0, -1, 0, -1]);
+});
+prueba('rumboHorizontal: hacia dónde miras, aplanado; sin rumbo si miras derecho arriba o abajo', () => {
+  assert.deepEqual(P.rumboHorizontal([0, 0, -1]), [0, -1]);
+  const r = P.rumboHorizontal([0.6, 0.64, -0.48]);
+  assert.ok(cerca(r[0], 0.6 / Math.hypot(0.6, 0.48), 1e-12) && cerca(Math.hypot(r[0], r[1]), 1, 1e-12));
+  assert.equal(P.rumboHorizontal([0, 1, 0]), null); assert.equal(P.rumboHorizontal([0.01, -0.9999, 0.01]), null);
+});
+prueba('repartirPalancas: con los dos controles, izquierda y derecha; con uno, esa palanca hace todo', () => {
+  const mando = (mano, ejes) => ({ handedness: mano, gamepad: { axes: ejes } });
+  assert.deepEqual(P.repartirPalancas([mando('left', [0, 0, 0.1, -0.2]), mando('right', [0, 0, 0.3, 0.4])]), { visto: true, izq: { x: 0.1, y: -0.2 }, der: { x: 0.3, y: 0.4 }, sola: null });
+  assert.deepEqual(P.repartirPalancas([mando('right', [0, 0, 0.3, 0.4])]), { visto: true, izq: null, der: null, sola: { x: 0.3, y: 0.4 } });
+  assert.deepEqual(P.repartirPalancas([mando('left', [0.5, -0.6])]), { visto: true, izq: null, der: null, sola: { x: 0.5, y: -0.6 } }, 'un control con solo dos ejes');
+  assert.deepEqual(P.repartirPalancas([]), { visto: false, izq: null, der: null, sola: null });
+  assert.deepEqual(P.repartirPalancas([{ handedness: 'right' }, { handedness: 'left', gamepad: { axes: [] } }, null]), { visto: false, izq: null, der: null, sola: null }, 'sin palanca no cuentan');
+  assert.deepEqual(P.repartirPalancas([mando('none', [0, 0, 0.1, 0]), mando('none', [0, 0, -0.8, 0.2])]).sola, { x: -0.8, y: 0.2 }, 'sin mano declarada: la más empujada');
+});
+prueba('dos controles, palanca derecha: un toque salta medio metro al frente, atrás o de lado, según tu rumbo', () => {
+  for (const [palanca, espera_] of [[[0, -0.9], [0, 0, -0.5]], [[0, 0.9], [0, 0, 0.5]], [[0.9, 0], [0.5, 0, 0]], [[-0.9, 0], [-0.5, 0, 0]], [[0.7, -0.9], [0, 0, -0.5]], [[0.9, 0.7], [0.5, 0, 0]]]) {
+    const m = P.movimientoDelCuadro(estadosNuevos(), DOS([0, 0], palanca), AL_FRENTE, 10, 1 / 72, AJ);
+    assert.ok(m.d.every((v, i) => cerca(v, espera_[i], 1e-12)) && m.saltos === 1 && m.grados === 0 && m.corre === false, `${palanca} → ${m.d}`);
   }
-  assert.ok(probados > 450);
+  const girado = P.rumboHorizontal(P.frenteDe({ x: 0, y: Math.sin(0.4), z: 0, w: Math.cos(0.4) }));   // mirando 0.8 rad a la izquierda
+  const m = P.movimientoDelCuadro(estadosNuevos(), DOS([0, 0], [0.9, 0]), girado, 10, 1 / 72, AJ);
+  assert.ok(cerca(m.d[0], 0.5 * Math.cos(0.8), 1e-12) && cerca(m.d[2], -0.5 * Math.sin(0.8), 1e-12), 'a tu derecha, según hacia dónde miras');
 });
-prueba('mirando derecho al cenit o al piso no hay rumbo: no se mueve', () => {
-  assert.equal(P.origenParaAvanzar([0, 1, 0], 0.5), null);
-  assert.equal(P.origenParaAvanzar([0.01, -0.9999, 0.01], 0.5), null);
+prueba('dos controles, palanca derecha sostenida: tras el salto corre hacia donde apunta la palanca, cada vez más rápido', () => {
+  const e = estadosNuevos(), dt = 1 / 72;
+  let m = P.movimientoDelCuadro(e, DOS([0, 0], [0, -1]), AL_FRENTE, 10, dt, AJ);
+  assert.equal(m.saltos, 1);
+  m = P.movimientoDelCuadro(e, DOS([0, 0], [0, -1]), AL_FRENTE, 10.3, dt, AJ);
+  assert.deepEqual([m.d, m.saltos, m.corre], [[0, 0, 0], 0, false], 'antes de 0.35 s no corre');
+  m = P.movimientoDelCuadro(e, DOS([0, 0], [0, -1]), AL_FRENTE, 10.35 + 1e-9, dt, AJ);
+  assert.ok(m.corre && m.saltos === 0 && cerca(m.d[2], -1.5 * dt, 1e-6) && m.d[0] === 0 && m.d[1] === 0, `arranca a 1.5 m/s: ${m.d}`);
+  m = P.movimientoDelCuadro(e, DOS([0, 0], [0, -1]), AL_FRENTE, 13.35, dt, AJ);
+  assert.ok(cerca(m.d[2], -6 * dt, 1e-9), 'a los 3 s va a 6 m/s');
+  m = P.movimientoDelCuadro(e, DOS([0, 0], [0.5, -0.5]), AL_FRENTE, 14, dt, AJ);
+  assert.ok(cerca(m.d[0], 6 * dt * 0.5, 1e-9) && cerca(m.d[2], -6 * dt * 0.5, 1e-9), 'en diagonal, de corrido sí va en diagonal');
+  m = P.movimientoDelCuadro(e, DOS([0, 0], [1, -1]), AL_FRENTE, 14.1, dt, AJ);
+  assert.ok(cerca(Math.hypot(m.d[0], m.d[2]), 6 * dt, 1e-9), 'una palanca a tope en diagonal no corre más que derecha');
+  m = P.movimientoDelCuadro(e, DOS([0, 0], [0, 0]), AL_FRENTE, 14.2, dt, AJ);
+  assert.deepEqual([m.d, m.corre], [[0, 0, 0], false], 'al soltarla se detiene');
 });
-prueba('ir y volver te deja donde estabas; girar 90° a la derecha y avanzar te lleva hacia +X', () => {
-  const inicio = { p: { x: 0.7, y: 1.6, z: -0.4 }, q: cuatAleatorio(semilla(8)) };
-  const vuelta = poseTrasAvanzar(poseTrasAvanzar(inicio, 0.5), -0.5);
-  assert.ok(cerca(vuelta.p.x, 0.7, 1e-9) && cerca(vuelta.p.z, -0.4, 1e-9));
-  const d = poseTrasAvanzar(poseTrasGirar({ p: { x: 0, y: 1.6, z: 0 }, q: identidad }, 90), 1);
-  assert.ok(cerca(d.p.x, 1, 1e-9) && cerca(d.p.z, 0, 1e-9) && cerca(d.p.y, 1.6, 1e-9), JSON.stringify(d.p));
+prueba('dos controles, palanca izquierda: arriba y abajo te sube y te baja; a los lados gira; manda el eje más empujado', () => {
+  let m = P.movimientoDelCuadro(estadosNuevos(), DOS([0, -0.9], [0, 0]), AL_FRENTE, 10, 1 / 72, AJ);
+  assert.deepEqual([m.d, m.saltos, m.grados], [[0, 0.5, 0], 1, 0]);
+  m = P.movimientoDelCuadro(estadosNuevos(), DOS([0, 0.9], [0, 0]), AL_FRENTE, 10, 1 / 72, AJ);
+  assert.deepEqual([m.d, m.saltos, m.grados], [[0, -0.5, 0], 1, 0]);
+  m = P.movimientoDelCuadro(estadosNuevos(), DOS([0.9, 0], [0, 0]), AL_FRENTE, 10, 1 / 72, AJ);
+  assert.deepEqual([m.d, m.saltos, m.grados], [[0, 0, 0], 0, 30]);
+  m = P.movimientoDelCuadro(estadosNuevos(), DOS([-0.9, 0.5], [0, 0]), AL_FRENTE, 10, 1 / 72, AJ);
+  assert.deepEqual([m.d, m.saltos, m.grados], [[0, 0, 0], 0, -30], 'más a un lado que hacia atrás: gira y no baja');
+  m = P.movimientoDelCuadro(estadosNuevos(), DOS([0.5, -0.9], [0, 0]), AL_FRENTE, 10, 1 / 72, AJ);
+  assert.deepEqual([m.d, m.saltos, m.grados], [[0, 0.5, 0], 1, 0], 'más hacia arriba que a un lado: sube y no gira');
+  const e = estadosNuevos(), dt = 1 / 72;
+  P.movimientoDelCuadro(e, DOS([0, -1], [0, 0]), AL_FRENTE, 10, dt, AJ);
+  m = P.movimientoDelCuadro(e, DOS([0, -1], [0, 0]), AL_FRENTE, 13.35, dt, AJ);
+  assert.ok(m.corre && cerca(m.d[1], 0.6 * 6 * dt, 1e-9) && m.d[0] === 0 && m.d[2] === 0, `de corrido sube a 0.6 de la velocidad: ${m.d}`);
+});
+prueba('dos controles a la vez: subir con la izquierda y avanzar con la derecha en el mismo cuadro; y sin rumbo, solo se sube', () => {
+  let m = P.movimientoDelCuadro(estadosNuevos(), DOS([0, -0.9], [0, -0.9]), AL_FRENTE, 10, 1 / 72, AJ);
+  assert.deepEqual([m.d, m.saltos], [[0, 0.5, -0.5], 2]);
+  m = P.movimientoDelCuadro(estadosNuevos(), DOS([0, -0.9], [0, -0.9]), null, 10, 1 / 72, AJ);
+  assert.deepEqual([m.d, m.saltos], [[0, 0.5, 0], 1], 'mirando al cenit no hay hacia dónde avanzar, pero sí se puede subir');
+});
+prueba('un solo control: a los lados gira y adelante o atrás avanza, como en la 0.2', () => {
+  let m = P.movimientoDelCuadro(estadosNuevos(), UNA([0, -0.9]), AL_FRENTE, 10, 1 / 72, AJ);
+  assert.deepEqual([m.d, m.saltos, m.grados], [[0, 0, -0.5], 1, 0]);
+  m = P.movimientoDelCuadro(estadosNuevos(), UNA([0, 0.9]), AL_FRENTE, 10, 1 / 72, AJ);
+  assert.deepEqual([m.d, m.saltos, m.grados], [[0, 0, 0.5], 1, 0]);
+  m = P.movimientoDelCuadro(estadosNuevos(), UNA([0.9, 0]), AL_FRENTE, 10, 1 / 72, AJ);
+  assert.deepEqual([m.d, m.saltos, m.grados], [[0, 0, 0], 0, 30]);
+  m = P.movimientoDelCuadro(estadosNuevos(), UNA([0, -0.9]), null, 10, 1 / 72, AJ);
+  assert.deepEqual([m.d, m.saltos], [[0, 0, 0], 0], 'sin rumbo no avanza');
+  const e = estadosNuevos();
+  P.movimientoDelCuadro(e, UNA([0, -1]), AL_FRENTE, 10, 1 / 72, AJ);
+  m = P.movimientoDelCuadro(e, UNA([0, -1]), AL_FRENTE, 13.35, 1 / 72, AJ);
+  assert.ok(m.corre && cerca(m.d[2], -6 / 72, 1e-9) && m.d[1] === 0, 'sostenida también corre, sin subir');
+});
+prueba('cada cosa se apaga por separado: giro=0 no gira, paso=0 no salta, vel=0 no corre', () => {
+  let m = P.movimientoDelCuadro(estadosNuevos(), DOS([0.9, 0], [0, 0]), AL_FRENTE, 10, 1 / 72, { ...AJ, giro: 0 });
+  assert.equal(m.grados, 0);
+  m = P.movimientoDelCuadro(estadosNuevos(), DOS([0, -0.9], [0, -0.9]), AL_FRENTE, 10, 1 / 72, { ...AJ, paso: 0 });
+  assert.deepEqual([m.d, m.saltos], [[0, 0, 0], 0]);
+  const e = estadosNuevos(), sinCorrer = { ...AJ, vel: 0 };
+  P.movimientoDelCuadro(e, DOS([0, -1], [0, -1]), AL_FRENTE, 10, 1 / 72, sinCorrer);
+  m = P.movimientoDelCuadro(e, DOS([0, -1], [0, -1]), AL_FRENTE, 12, 1 / 72, sinCorrer);
+  assert.deepEqual([m.d, m.saltos, m.corre], [[0, 0, 0], 0, false]);
+  const e2 = estadosNuevos(), sinSaltar = { ...AJ, paso: 0 };
+  P.movimientoDelCuadro(e2, DOS([0, 0], [0, -1]), AL_FRENTE, 10, 1 / 72, sinSaltar);
+  m = P.movimientoDelCuadro(e2, DOS([0, 0], [0, -1]), AL_FRENTE, 11, 1 / 72, sinSaltar);
+  assert.ok(m.corre && m.d[2] < 0, 'sin saltos, sostenerla todavía corre');
+});
+prueba('lo que te mueves es justo lo que cambia tu pose: ir y volver te deja donde estabas (300 casos al azar)', () => {
+  const rnd = semilla(77);
+  for (let i = 0; i < 300; i++) {
+    const pose = { p: { x: rnd() * 8 - 4, y: rnd() * 2, z: rnd() * 8 - 4 }, q: cuatAleatorio(rnd) };
+    const rumbo = P.rumboHorizontal(P.frenteDe(pose.q));
+    if (!rumbo) continue;
+    const ida = P.movimientoDelCuadro(estadosNuevos(), DOS([0, -0.9], [0.9, 0]), rumbo, 5, 1 / 72, AJ);
+    const vuelta = P.movimientoDelCuadro(estadosNuevos(), DOS([0, 0.9], [-0.9, 0]), rumbo, 5, 1 / 72, AJ);
+    const fin = poseTrasMover(poseTrasMover(pose, ida.d), vuelta.d);
+    assert.ok(cerca(fin.p.x, pose.p.x, 1e-9) && cerca(fin.p.y, pose.p.y, 1e-9) && cerca(fin.p.z, pose.p.z, 1e-9));
+    assert.ok(cerca(Math.hypot(ida.d[0], ida.d[2]), 0.5, 1e-9) && cerca(ida.d[1], 0.5, 1e-12), 'medio metro de lado y medio hacia arriba');
+    assert.ok(cerca(ida.d[0] * rumbo[0] + ida.d[2] * rumbo[1], 0, 1e-9), 'de lado es perpendicular a tu rumbo');
+  }
+});
+
+console.log('figuras, paneles y cables');
+prueba('alAncla y delAncla: una deshace a la otra, con la misma convención de giro que three.js', () => {
+  const a = P.delAncla({ x: 1, y: 2, z: 3, giroY: Math.PI / 2 }, [1, 0, 0]);
+  assert.ok(cerca(a[0], 1, 1e-12) && cerca(a[1], 2, 1e-12) && cerca(a[2], 2, 1e-12), `girar +90° sobre Y lleva +X a −Z: ${a}`);
+  const rnd = semilla(4);
+  for (let i = 0; i < 200; i++) {
+    const marco = { x: rnd() * 6 - 3, y: rnd() * 2, z: rnd() * 6 - 3, giroY: rnd() * 7 - 3.5 }, p = [rnd() * 4 - 2, rnd() * 4 - 2, rnd() * 4 - 2];
+    const ida = P.alAncla(marco, P.delAncla(marco, p)), vuelta = P.delAncla(marco, P.alAncla(marco, p));
+    assert.ok(ida.every((v, k) => cerca(v, p[k], 1e-9)) && vuelta.every((v, k) => cerca(v, p[k], 1e-9)));
+  }
+});
+prueba('puertosDePanel: ocho conectores, dos por lado, a un tercio y a dos tercios, cada uno saliendo de su orilla', () => {
+  const ps = P.puertosDePanel(1.2, 0.8);
+  assert.equal(ps.length, 8);
+  for (const [n, eje, fijo, libres] of [[[0, 1], 1, 0.4, [-0.2, 0.2]], [[0, -1], 1, -0.4, [-0.2, 0.2]], [[-1, 0], 0, -0.6, [-0.4 / 3, 0.4 / 3]], [[1, 0], 0, 0.6, [-0.4 / 3, 0.4 / 3]]]) {
+    const lado = ps.filter((q) => q.n[0] === n[0] && q.n[1] === n[1]);
+    assert.equal(lado.length, 2, `dos por lado (${n})`);
+    assert.ok(lado.every((q) => cerca(q.p[eje], fijo, 1e-12)), 'sobre la orilla');
+    assert.deepEqual(lado.map((q) => q.p[1 - eje]).sort((a, b) => a - b).map((v) => Math.round(v * 1e9)), libres.map((v) => Math.round(v * 1e9)));
+  }
+});
+prueba('delPanel: un punto del panel puesto en el marco donde vive, y un rumbo que solo gira', () => {
+  const panel = { x: 2, y: 1, z: -3, giroY: Math.PI / 2 };
+  const p = P.delPanel(panel, [0.6, 0.1]), n = P.delPanel(panel, [1, 0], true);
+  assert.ok(cerca(p[0], 2, 1e-12) && cerca(p[1], 1.1, 1e-12) && cerca(p[2], -3.6, 1e-12), `${p}`);
+  assert.ok(cerca(n[0], 0, 1e-12) && n[1] === 0 && cerca(n[2], -1, 1e-12), `${n}`);
+  assert.deepEqual(P.delPanel({ x: 5, y: 6, z: 7, giroY: 0.3 }, [0, 1], true), [0, 1, -0]);
+});
+prueba('curvaDeCable: sale de cada conector derecho hacia donde apunta; el tramo recto crece con la distancia, con mínimo y tope', () => {
+  const c = P.curvaDeCable([0, 0, 0], [1, 0, 0], [1, 0, 0], [0, 1, 0]);
+  assert.deepEqual(c[0], [0, 0, 0]); assert.deepEqual(c[3], [1, 0, 0]);
+  assert.ok(cerca(c[1][0], 0.4, 1e-12) && c[1][1] === 0 && cerca(c[2][1], 0.4, 1e-12) && c[2][0] === 1);
+  assert.ok(cerca(P.curvaDeCable([0, 0, 0], [1, 0, 0], [0.1, 0, 0], [1, 0, 0])[1][0], 0.12, 1e-12), 'mínimo 12 cm');
+  assert.ok(cerca(P.curvaDeCable([0, 0, 0], [1, 0, 0], [20, 0, 0], [1, 0, 0])[1][0], 1.5, 1e-12), 'tope 1.5 m');
+});
+prueba('apuntado: el punto mejor centrado en el rayo, con su distancia; nada si el rayo pasa lejos o el punto queda atrás', () => {
+  const o = [0, 0, 0], d = [0, 0, -1];
+  assert.deepEqual(P.apuntado([[0, 0, -2]], o, d, 0.1), { i: 0, t: 2 });
+  assert.equal(P.apuntado([[0.11, 0, -2]], o, d, 0.1).i, -1);
+  assert.equal(P.apuntado([[0, 0, 2]], o, d, 0.1).i, -1, 'atrás del control');
+  assert.equal(P.apuntado([], o, d, 0.1).i, -1);
+  assert.equal(P.apuntado([[0.09, 0, -1], [0.02, 0, -3], [0.5, 0, -2]], o, d, 0.1).i, 1, 'gana el más centrado, no el más cercano');
+  assert.equal(P.apuntado([[0.11, 0, -2]], o, d, 0.04, 5).i, 0, 'con grados, el radio crece con la distancia');
+  assert.equal(P.apuntado([[0.03, 0, -0.2]], o, d, 0.04, 5).i, 0, '…y de cerca vale el radio fijo');
+  assert.equal(P.apuntado([[0.05, 0, -0.2]], o, d, 0.04, 5).i, -1);
+});
+prueba('puntoEnRectangulo: dónde pega el rayo, medido desde el centro; coincide con rayoContraRectangulo (300 casos al azar)', () => {
+  const r = { c: [0, 1, -2], u: [1, 0, 0], v: [0, 1, 0], n: [0, 0, 1], mx: 0.6, my: 0.4 };
+  const h = P.puntoEnRectangulo([0.2, 1.1, 0], [0, 0, -1], r);
+  assert.ok(cerca(h.t, 2, 1e-12) && cerca(h.x, 0.2, 1e-12) && cerca(h.y, 0.1, 1e-12), JSON.stringify(h));
+  assert.equal(P.puntoEnRectangulo([0.7, 1, 0], [0, 0, -1], r), null, 'fuera por un lado');
+  assert.equal(P.puntoEnRectangulo([0, 1, 0], [1, 0, 0], r), null, 'paralelo');
+  assert.equal(P.puntoEnRectangulo([0, 1, 0], [0, 0, 1], r), null, 'detrás');
+  assert.ok(P.puntoEnRectangulo([0, 1, -4], [0, 0, 1], r), 'por la espalda también pega');
+  const rnd = semilla(31);
+  let pegaron = 0;
+  for (let i = 0; i < 300; i++) {
+    const panel = { x: rnd() * 2 - 1, y: 1 + rnd(), z: -2 - rnd(), giroY: rnd() * 2 - 1 };
+    const rect = P.rectanguloDePanel(panel, { mx: 0.6, my: 0.4 });
+    const o = [rnd() - 0.5, 1 + rnd(), 0.5], obj = [panel.x + rnd() * 1.6 - 0.8, panel.y + rnd() * 1.2 - 0.6, panel.z];
+    const dd = [obj[0] - o[0], obj[1] - o[1], obj[2] - o[2]], n = Math.hypot(...dd), dir = dd.map((v) => v / n);
+    const a = P.puntoEnRectangulo(o, dir, rect), b = P.rayoContraRectangulo(o, dir, rect);
+    assert.equal(a === null, b === Infinity);
+    if (a) {
+      pegaron++;
+      assert.ok(cerca(a.t, b, 1e-9));
+      const p = [0, 1, 2].map((k) => rect.c[k] + rect.u[k] * a.x + rect.v[k] * a.y);
+      assert.ok(p.every((v, k) => cerca(v, o[k] + dir[k] * a.t, 1e-9)), 'el punto está sobre el rayo y sobre el rectángulo');
+    }
+  }
+  assert.ok(pegaron > 60 && pegaron < 290, String(pegaron));
+});
+prueba('rectanguloDePanel: ejes a escuadra, con la normal hacia donde mira el panel; alReves lo voltea; el centro se corre sobre el panel', () => {
+  const cruz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const rnd = semilla(9);
+  for (let i = 0; i < 100; i++) {
+    const panel = { x: rnd() * 4 - 2, y: rnd() * 2, z: rnd() * 4 - 2, giroY: rnd() * 7 - 3.5 };
+    for (const alReves of [false, true]) {
+      const r = P.rectanguloDePanel(panel, { x: 0.3, y: -0.2, z: 0.06, mx: 0.5, my: 0.3, alReves });
+      const n = cruz(r.u, r.v), k = alReves ? -1 : 1;
+      assert.ok(n.every((v, j) => cerca(v, r.n[j], 1e-12)), 'u × v = n');
+      assert.ok(cerca(r.n[0], k * Math.sin(panel.giroY), 1e-12) && cerca(r.n[2], k * Math.cos(panel.giroY), 1e-12));
+      const esperado = [panel.x + 0.3 * Math.cos(panel.giroY) + 0.06 * Math.sin(panel.giroY), panel.y - 0.2, panel.z - 0.3 * Math.sin(panel.giroY) + 0.06 * Math.cos(panel.giroY)];
+      assert.ok(r.c.every((v, j) => cerca(v, esperado[j], 1e-12)));
+      const enPlano = P.delPanel(panel, [0.3, -0.2]);
+      assert.ok(cerca(Math.hypot(r.c[0] - enPlano[0], r.c[1] - enPlano[1], r.c[2] - enPlano[2]), 0.06, 1e-12), 'a 6 cm del plano del panel');
+    }
+  }
+});
+prueba('giroParaVer y detrasDePanel: un panel girado para verte te da la cara; lo que queda del otro lado está detrás', () => {
+  const rnd = semilla(12);
+  for (let i = 0; i < 200; i++) {
+    const pos = [rnd() * 6 - 3, rnd() * 2, rnd() * 6 - 3], tu = [rnd() * 6 - 3, rnd() * 2, rnd() * 6 - 3];
+    if (Math.hypot(tu[0] - pos[0], tu[2] - pos[2]) < 0.1) continue;
+    const panel = { x: pos[0], y: pos[1], z: pos[2], giroY: P.giroParaVer(pos, tu) };
+    const r = P.rectanguloDePanel(panel, { mx: 1, my: 1 }), h = [tu[0] - pos[0], tu[2] - pos[2]], largo = Math.hypot(...h);
+    assert.ok(cerca((r.n[0] * h[0] + r.n[2] * h[1]) / largo, 1, 1e-9), 'la normal apunta hacia ti');
+    assert.equal(P.detrasDePanel(panel, tu), false);
+    assert.equal(P.detrasDePanel(panel, [2 * pos[0] - tu[0], tu[1], 2 * pos[2] - tu[2]]), true);
+  }
+});
+
+console.log('tablero: nombres, teclado y guardado');
+prueba('letraDePanel: A, B, … Z, AA, AB, …', () => {
+  assert.deepEqual([0, 1, 25, 26, 27, 51, 52, 701, 702].map(P.letraDePanel), ['A', 'B', 'Z', 'AA', 'AB', 'AZ', 'BA', 'ZZ', 'AAA']);
+});
+prueba('teclasDelTeclado: 43 teclas (44 con la del visor), todas dentro de la tabla, sin encimarse y con nombre único', () => {
+  for (const conSistema of [false, true]) {
+    const { teclas, ancho, alto } = P.teclasDelTeclado(conSistema);
+    assert.equal(teclas.length, conSistema ? 44 : 43);
+    assert.ok(cerca(ancho, 0.96, 1e-12) && cerca(alto, 0.62, 1e-12));
+    assert.equal(new Set(teclas.map((t) => t.id)).size, teclas.length);
+    assert.equal(teclas.some((t) => t.id === 'sistema'), conSistema);
+    for (const id of ['Ñ', '0', '-', 'espacio', 'borrar', 'listo']) assert.ok(teclas.some((t) => t.id === id), id);
+    for (const t of teclas) {
+      assert.ok(Math.abs(t.x) + t.w / 2 <= ancho / 2 - 0.03 + 1e-9 && t.y - t.h / 2 >= -alto / 2 + 0.03 - 1e-9 && t.y + t.h / 2 <= alto / 2 - 0.03 - 0.11 + 1e-9, `${t.id} se sale`);
+      assert.equal(P.teclaEn(teclas, t.x, t.y), t, 'cada tecla se encuentra en su centro');
+      for (const o of teclas) if (o !== t) assert.ok(Math.abs(o.x - t.x) >= (o.w + t.w) / 2 - 1e-9 || Math.abs(o.y - t.y) >= (o.h + t.h) / 2 - 1e-9, `${t.id} y ${o.id} se enciman`);
+    }
+    assert.equal(P.teclaEn(teclas, 0, alto / 2 - 0.08), null, 'la franja de lectura no es tecla');
+    assert.equal(P.teclaEn(teclas, ancho / 2 - 0.01, 0), null, 'el margen tampoco');
+    assert.ok(cerca(teclas.filter((t) => t.id.length > 1).reduce((s, t) => s + t.w, 0), 0.9, 1e-12), 'el renglón de abajo llena las diez columnas');
+  }
+});
+prueba('aplicarTecla: agrega letras hasta el tope, borra de una en una y no deja espacios al inicio ni dobles', () => {
+  assert.equal(P.aplicarTecla('CAS', 'A', 28), 'CASA');
+  assert.equal(P.aplicarTecla('CASA', 'borrar', 28), 'CAS'); assert.equal(P.aplicarTecla('', 'borrar', 28), '');
+  assert.equal(P.aplicarTecla('CASA', 'espacio', 28), 'CASA '); assert.equal(P.aplicarTecla('CASA ', 'espacio', 28), 'CASA '); assert.equal(P.aplicarTecla('', 'espacio', 28), '');
+  assert.equal(P.aplicarTecla('ABC', 'D', 3), 'ABC'); assert.equal(P.aplicarTecla('ABC', 'espacio', 3), 'ABC');
+  assert.equal(P.aplicarTecla('ABC', 'listo', 28), 'ABC'); assert.equal(P.aplicarTecla('ABC', 'sistema', 28), 'ABC');
+  assert.equal(P.aplicarTecla('NI', 'Ñ', 28), 'NIÑ');
+  assert.equal(P.aplicarTecla('A😀', 'borrar', 28), 'A', 'un emoji dictado se borra entero');
+});
+prueba('limpiarTitulo: una sola línea, sin caracteres de control, un espacio entre palabras, sin orillas y con tope', () => {
+  assert.equal(P.limpiarTitulo('  Casa   Lomas \n', 28), 'Casa Lomas');
+  assert.equal(P.limpiarTitulo('a\tb\u0000c\u007fd', 28), 'a b c d');
+  assert.equal(P.limpiarTitulo('Un título larguísimo que no cabe en el panel', 28), 'Un título larguísimo que no');
+  assert.equal([...P.limpiarTitulo('😀'.repeat(40), 28)].length, 28, 'el tope cuenta letras, no pedazos de emoji');
+  for (const v of [7, null, undefined, {}, ['x']]) assert.equal(P.limpiarTitulo(v, 28), '');
+  assert.equal(P.limpiarTitulo('   ', 28), '');
+});
+const LIM = { paneles: 40, figuras: 300, tipos: 8, puertos: 8, titulo: 28 };
+prueba('empacarTablero y leerTablero: lo guardado se recupera igual, al milímetro', () => {
+  const paneles = [{ titulo: 'Casa Lomas', p: [0.12345, -0.05, 1.98765], giro: 1.23456 }, { titulo: '', p: [-1, 0, 2], giro: -2 }];
+  const cables = [[0, 3, 1, 6]], figuras = [{ tipo: 0, p: [0.1, -0.5, 1.2] }, { tipo: 7, p: [0.33333, 0, 0] }];
+  const paquete = P.empacarTablero(paneles, cables, figuras), texto = JSON.stringify(paquete);
+  assert.equal(paquete.v, 1);
+  assert.deepEqual(paquete.paneles[0], { t: 'Casa Lomas', p: [0.123, -0.05, 1.988], g: 1.235 });
+  const leido = P.leerTablero(JSON.parse(texto), LIM);
+  assert.deepEqual(leido, { paneles: [{ titulo: 'Casa Lomas', p: [0.123, -0.05, 1.988], giro: 1.235 }, { titulo: '', p: [-1, 0, 2], giro: -2 }], cables: [[0, 3, 1, 6]], figuras: [{ tipo: 0, p: [0.1, -0.5, 1.2] }, { tipo: 7, p: [0.333, 0, 0] }] });
+  assert.deepEqual(P.leerTablero({ v: 1, paneles: [], cables: [], figuras: [] }, LIM), { paneles: [], cables: [], figuras: [] }, 'un tablero vacío es válido');
+});
+prueba('leerTablero: lo que no tiene sentido da null, y lo dudoso se descarta sin tumbar lo demás', () => {
+  const bueno = { v: 1, paneles: [{ t: 'A', p: [0, 0, 0], g: 0 }, { t: 'B', p: [1, 0, 0], g: 0 }], cables: [], figuras: [] };
+  for (const malo of [null, 7, 'x', [], { v: 2, paneles: [], cables: [], figuras: [] }, { v: 1, paneles: {}, cables: [], figuras: [] }, { v: 1, paneles: [], cables: [] }, { v: 1, paneles: [], cables: 'x', figuras: [] },
+    { ...bueno, paneles: [{ t: 'A', p: [0, 0], g: 0 }] }, { ...bueno, paneles: [{ t: 'A', p: [0, 0, NaN], g: 0 }] }, { ...bueno, paneles: [{ t: 'A', p: [0, 0, 5000], g: 0 }] }, { ...bueno, paneles: [{ t: 'A', p: [0, 0, 0], g: '1' }] }, { ...bueno, paneles: [null] }]) {
+    assert.equal(P.leerTablero(malo, LIM), null, JSON.stringify(malo));
+  }
+  const cables = [[0, 1, 1, 2], [0, 1, 1, 3], [1, 2, 0, 5], [0, 9, 1, 0], [0, 0, 0, 4], [0, 0, 5, 0], [0, -1, 1, 0], 'x', [1.5, 0, 0, 0], [0, 0, 1], [0, 7, 1, 7]];
+  assert.deepEqual(P.leerTablero({ ...bueno, cables }, LIM).cables, [[0, 1, 1, 2], [0, 7, 1, 7]], 'un cable por conector, entre paneles distintos que existan');
+  const figuras = [{ k: 3, p: [0, 0, 0] }, { k: 8, p: [0, 0, 0] }, { k: -1, p: [0, 0, 0] }, { k: 1.5, p: [0, 0, 0] }, { k: 1, p: [0, 0, 'x'] }, null, 'x', { k: 7, p: [1, 2, 3] }];
+  assert.deepEqual(P.leerTablero({ ...bueno, figuras }, LIM).figuras, [{ tipo: 3, p: [0, 0, 0] }, { tipo: 7, p: [1, 2, 3] }]);
+  const muchos = { v: 1, paneles: Array.from({ length: 60 }, (_, i) => ({ t: `P${i}`, p: [i, 0, 0], g: 0 })), cables: [[0, 0, 59, 0], [0, 1, 39, 0]], figuras: Array.from({ length: 400 }, () => ({ k: 0, p: [0, 0, 0] })) };
+  const recortado = P.leerTablero(muchos, LIM);
+  assert.deepEqual([recortado.paneles.length, recortado.figuras.length, recortado.cables], [40, 300, [[0, 1, 39, 0]]], 'los topes se respetan, y un cable hacia un panel que no entró se descarta');
+  assert.equal(P.leerTablero({ ...bueno, paneles: [{ t: '  largo '.repeat(20), p: [0, 0, 0], g: 0 }] }, LIM).paneles[0].titulo.length <= 28, true);
 });
 
 console.log('plano negro en el entorno');

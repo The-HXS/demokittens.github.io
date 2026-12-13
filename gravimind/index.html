@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="data:,">
-<title>Gravimind 0.2.3</title>
+<title>Gravimind 0.2.4</title>
 <meta name="description" content="Gravimind 0.2: entorno HDR con exposición, iris y enfoque que se adaptan a donde miras.">
 
 <style>
@@ -85,7 +85,7 @@
 <body>
 <main>
   <header>
-    <p class="clave">Gravimind 0.2.3</p>
+    <p class="clave">Gravimind 0.2.4</p>
     <h1>Un ojo para el entorno HDR: exposición, iris y enfoque</h1>
     <p class="bajada">Página de prueba. Ábrela en el navegador del visor, espera a que la revisión termine y entra a modo inmersivo.</p>
   </header>
@@ -124,7 +124,7 @@
       <p class="sub">Desde la vista previa</p>
       <ol class="pasos">
         <li>Mira la tarjeta de en medio: debe verse nítida, y las de los lados, borrosas.</li>
-        <li>Arrastra hasta la tarjeta de CERCA (a la izquierda) y luego hasta la de LEJOS (a la derecha). El foco tarda un instante en llegar, como un ojo.</li>
+        <li>Arrastra hasta la tarjeta de CERCA (a la izquierda) y luego hasta la de LEJOS (a la derecha) y la de MUY LEJOS (más a la derecha, a 25 m). El foco tarda un instante en llegar, como un ojo.</li>
         <li>Mira al cielo: las tres tarjetas se desenfocan.</li>
         <li>Con una tarjeta desenfocada a la vista, gira hacia lo brillante y hacia lo oscuro. Con luz el iris se cierra y el desenfoque baja; con poca luz, sube. El letrero muestra foco e iris.</li>
       </ol>
@@ -157,7 +157,7 @@
 
 <script type="module">
 // ════════════════════════════════════════════════════════════════════
-//  Gravimind 0.2.3
+//  Gravimind 0.2.4
 //
 //  Un solo archivo. Orden de lectura:
 //    1. Ajustes                 5. Escena y entorno HDR
@@ -749,7 +749,7 @@ function dibujarHud(g, { titulo, delta, meta, pie, telemetria = '' }) {
 // ─── 5. Escena y entorno HDR ────────────────────────────────────────
 let THREE = null, RGBELoader = null;
 let renderer, escena, camara;
-let ancla, tarjeta, cerca, lejos, letrero, marca, texturaHud, lienzoHud;
+let ancla, tarjeta, cerca, lejos, muyLejos, letrero, marca, texturaHud, lienzoHud;
 let entorno = null;        // { textura, nombre, deRespaldo, ancho }
 let rejilla = null;        // luminancias del entorno, para medir
 let evRef = 0;             // exposición media del entorno, en pasos
@@ -1101,7 +1101,14 @@ function crearObjetos() {
   }), 1024, 640));
   lejos = crearPanelDosCaras(2.8, 1.75, imagenLejos, imagenLejos, { ganancia, enfocable: true });
   ubicar(lejos, 9, 31.5, 5);
-  ancla.add(cerca, lejos);
+  // Y una cuarta, a 25 m y más a la derecha: del mismo tamaño a la vista que las otras dos.
+  const imagenMuyLejos = texturaDeLienzo(reducirLienzo(dibujarTarjeta({
+    cara: 'MUY LEJOS', lado: '25 m', acento: '#9c6b00', titulo: 'ENFOQUE', anchoM: 7.8,
+    pieIzquierdo: '', pieDerecho: 'Tarjeta de 7.8 × 4.9 m, a 25 m de ti',
+  }), 1024, 640));
+  muyLejos = crearPanelDosCaras(7.8, 4.875, imagenMuyLejos, imagenMuyLejos, { ganancia, enfocable: true });
+  ubicar(muyLejos, 25, 51, 5);
+  ancla.add(cerca, lejos, muyLejos);
 
   // Aro de calibración: señala la celda más brillante según la medición.
   marca = new THREE.Mesh(
@@ -1110,8 +1117,8 @@ function crearObjetos() {
   );
   escena.add(marca);
 
-  // Las tres tarjetas se pueden voltear; cada una recuerda hacia dónde miraba.
-  for (const grupo of [tarjeta, cerca, lejos]) hacerVolteable(grupo);
+  // Todas las tarjetas se pueden voltear; cada una recuerda hacia dónde miraba.
+  for (const grupo of [tarjeta, cerca, lejos, muyLejos]) hacerVolteable(grupo);
 
   crearVineta();
   colocarPorDefecto();

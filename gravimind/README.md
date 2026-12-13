@@ -2,9 +2,11 @@
 
 Nombre clave (con i latina). App WebXR para llevar el registro visual de proyectos dentro de un visor Meta Quest. Corre en el navegador del visor; no se instala nada.
 
-**Estado: 0.2.3.** Página de prueba de un "ojo" para el entorno HDR: exposición, iris y enfoque que se adaptan a donde miras, sin posproceso. Ya corre en VR en el visor. Esta versión agrega los saltos hacia adelante y hacia atrás con la palanca, y le difumina la orilla al plano negro.
+**Estado: 0.2.4.** Página de prueba de un "ojo" para el entorno HDR: exposición, iris y enfoque que se adaptan a donde miras, sin posproceso. Ya corre en VR en el visor. Esta versión agrega una cuarta tarjeta, a 25 m.
 
-> **La 0.2.2 ya corrió en el visor** (Quest 3, 12 de diciembre de 2026), según tu prueba: se voltea la tarjeta que miras, el plano negro abre la exposición y va estable a 72 cuadros por segundo. Lo nuevo de la 0.2.3 todavía no se ha visto en un visor. El detalle está en [Qué está probado](#qué-está-probado).
+> **La 0.2.3 ya corrió en el visor** (Quest 3, 12 de diciembre de 2026), según tu prueba: se voltea la tarjeta que miras, el plano negro abre la exposición, los saltos te alcanzan para moverte, la esfera cromada refleja el mismo entorno y va estable a 72 cuadros por segundo. La tarjeta nueva de la 0.2.4 todavía no se ha visto en un visor. El detalle está en [Qué está probado](#qué-está-probado).
+
+Dónde quedó el trabajo y cómo retomarlo: [CHECKPOINT.md](CHECKPOINT.md).
 
 ## Publicar
 
@@ -12,6 +14,10 @@ Nombre clave (con i latina). App WebXR para llevar el registro visual de proyect
 - Un sitio de Netlify publica esa rama desde la raíz del repo, así que la página queda en `…/gravimind/`. Por defecto, Netlify publica solo cada cambio que llega a esa rama.
 - **Hay que abrirla desde su dirección HTTPS.** Con el `index.html` abierto directo en el navegador del visor, la 0.2 no entró a VR ni a passthrough: `NotSupportedError: The specified session configuration is not supported`. Servida por Netlify, la 0.2.1 sí entró. Ese error es el rechazo genérico del navegador y no dice el motivo; por qué rechaza el archivo suelto, no lo sé.
 - Al abrirse, la página baja dos cosas de internet: three.js r170 (del CDN jsDelivr, versión fija) y el entorno HDR. Pendiente: guardar copia de ambos en el repo.
+
+## Lo nuevo en la 0.2.4
+
+- **Cuarta tarjeta, a 25 m.** Dice MUY LEJOS, es de color ocre y queda a la derecha de la verde. Mide 7.8 × 4.9 m, así que a la vista se ve del mismo tamaño que las de 0.9 m y 9 m. También se enfoca, se desenfoca y se voltea.
 
 ## Lo nuevo en la 0.2.3
 
@@ -45,7 +51,7 @@ Nombre clave (con i latina). App WebXR para llevar el registro visual de proyect
 Desde la vista previa (iPhone o computadora):
 
 1. Mira la tarjeta de en medio: debe verse nítida, y las de los lados, borrosas.
-2. Arrastra hasta la tarjeta de CERCA (izquierda) y luego hasta la de LEJOS (derecha). El foco tarda un instante en llegar.
+2. Arrastra hasta la tarjeta de CERCA (izquierda) y luego hasta la de LEJOS (derecha) y la de MUY LEJOS (más a la derecha). El foco tarda un instante en llegar.
 3. Mira al cielo: las tres tarjetas se desenfocan.
 4. Con una tarjeta desenfocada a la vista, gira hacia lo brillante y hacia lo oscuro. Con luz el iris se cierra y el desenfoque baja; con poca luz, sube. El letrero muestra foco e iris.
 
@@ -71,6 +77,7 @@ Si algo falla, el motivo queda en el **Registro**, al final de la página. La **
 | Tarjeta de en medio, 1.6 × 1 m a 2 m | La imagen de dos caras. Dos planos espalda con espalda, así que desde atrás no sale en espejo. |
 | Tarjeta de CERCA, 0.28 × 0.175 m a 0.9 m | Para ver el foco. Mide a la vista lo mismo que la de lejos. |
 | Tarjeta de LEJOS, 2.8 × 1.75 m a 9 m | Lo mismo, diez veces más lejos y diez veces más grande. |
+| Tarjeta de MUY LEJOS, 7.8 × 4.9 m a 25 m | Lo mismo, todavía más lejos: sirve para ver que de 9 m en adelante el foco ya casi no cambia. |
 | Esfera cromada y esfera gris | Geometría iluminada solo por el entorno (IBL). La cromada es la prueba de que fondo y geometría comparten exposición. |
 | Letrero bajo la tarjeta | Exposición en pasos, cuadros por segundo, distancia de foco y diámetro del iris. Es un instrumento: no pasa por la exposición ni por el desenfoque. |
 | Plano negro, pintado en el entorno | Algo muy oscuro que mirar, para ver abrirse la exposición. Se quita con `?plano=0`. |
@@ -150,12 +157,13 @@ Se cambian desde la dirección, sin tocar el código: `…/index.html?apertura=5
 - Mirando de lleno el plano negro, la exposición sube a su tope de +4 pasos: va en +2.2 al segundo, +3.0 a los 2 s y +3.7 a los 4 s. Mirando el sol baja a −1.8.
 - La viñeta, forzada a tope, deja limpio el centro y negra la orilla.
 - Un toque voltea la tarjeta y la CARA B se lee al derecho.
+- La tarjeta de 25 m sale a la derecha de la verde y del mismo tamaño a la vista.
 
 **Probado aquí con un three.js simulado y un visor falso:**
 
 - Las cuentas de medición, exposición, enfoque, pupila, colocación, giro, saltos y plano negro: 58 pruebas en Node. Incluye que el círculo de confusión coincida con la fórmula clásica de lente delgada, que el giro no desplace la cabeza, que el salto mida lo pedido y que el plano cubra la fracción pedida.
 - El sombreador de desenfoque, en WebGL2 real dentro de Chromium pero fuera de three.js: 15 comprobaciones. Compila y enlaza. Enfocada, la tarjeta sale idéntica a su textura. Desenfocada, conserva el brillo medio, el borde se abre centrado en la orilla y el desenfoque sale parejo en las tres direcciones medidas.
-- El flujo de la página con un three.js simulado y un visor falso: 122 comprobaciones. Cubre el foco al mirar cada tarjeta y al cielo, el iris, el respaldo si el sombreador no compila, `?foco=0`, la oferta de sesión al navegador, la página incrustada con la sesión rechazada, y todo lo de la 0.1. De lo nuevo: el giro y los saltos con la palanca (uno por empujón, hacia el lado correcto, sin mover las tarjetas), la viñeta, el plano pintado en el entorno, voltear cada tarjeta por separado y la telemetría.
+- El flujo de la página con un three.js simulado y un visor falso: 125 comprobaciones. Cubre el foco al mirar cada tarjeta y al cielo, el iris, el respaldo si el sombreador no compila, `?foco=0`, la oferta de sesión al navegador, la página incrustada con la sesión rechazada, y todo lo de la 0.1. De lo nuevo: el giro y los saltos con la palanca (uno por empujón, hacia el lado correcto, sin mover las tarjetas), la viñeta, el plano pintado en el entorno, voltear cada tarjeta por separado y la telemetría.
 - Las tres tarjetas dibujadas con las matrices y los uniformes que calcula la página, revisadas a ojo.
 
 **Visto por ti:**
@@ -163,7 +171,9 @@ Se cambian desde la dirección, sin tocar el código: `…/index.html?apertura=5
 - La 0.2.1 entra a VR abierta desde Netlify, con HTTPS (12 de diciembre de 2026).
 - Con la 0.2.2 en el visor: el gatillo voltea la tarjeta que estás mirando, y va estable a 72 cuadros por segundo.
 - El plano negro sí abre la exposición, pero muy lento. Mirando zonas menos oscuras el cambio se nota más y mejor que mirando de lleno el plano.
-- La esfera cromada te sigue pareciendo que refleja otro HDR. Aquí, con three.js de verdad, refleja el mismo; falta que la compares de cerca en el visor.
+- Con la 0.2.3: la esfera cromada sí refleja el mismo entorno; lo comprobaste arrimándote con los saltos. Refleja el plano negro, que está pintado en el entorno, pero no las tarjetas, que son geometría.
+- El aro magenta cae sobre el sol.
+- Para moverte te bastan los saltos; teletransporte no hace falta.
 - El desenfoque funciona dentro del visor, con three.js de verdad. El foco sigue a la cabeza y no a los ojos, y aun así convence: uno voltea la cabeza hacia lo que mira.
 - La exposición sí cambia, pero se nota poco: ese entorno tiene poco contraste. De ahí salió el plano negro.
 - La letra de 10 cm, a 2 m, se lee perfecta dentro del visor. En el iPhone habías quedado entre 8 y 10.
@@ -173,7 +183,7 @@ Se cambian desde la dirección, sin tocar el código: `…/index.html?apertura=5
 
 **Sin probar:**
 
-- Los saltos de la 0.2.3 dentro de un visor. De la 0.2.2 no tengo tu reporte del giro ni de la viñeta.
+- La tarjeta de 25 m de la 0.2.4 dentro de un visor. Del giro y de la viñeta no tengo tu reporte directo.
 - El espacio de referencia movido (giro y saltos) con three.js de verdad: sin visor no hay cómo. Sí revisé en el código de three.js r170 que esas funciones existen y que el espacio se repone al abrir otra sesión.
 - Entrar por el botón de VR de la barra de direcciones con la página servida por HTTPS.
 - Passthrough desde la dirección HTTPS.
@@ -183,12 +193,11 @@ Se cambian desde la dirección, sin tocar el código: `…/index.html?apertura=5
 **Cosas que no sé:**
 
 - Por qué el navegador del visor rechaza la sesión cuando la página se abre como archivo suelto.
-- Por qué en el visor la esfera cromada te parece reflejar otro HDR. Mi lectura, sin confirmar: refleja en su centro lo que tienes a la espalda, y en este entorno un lado es laguna con sol y el otro son edificios, así que parecen dos lugares distintos.
 - Si alguien más tiene un desenfoque así en el Quest. No lo investigué: la investigación fue sobre iluminación global.
 - Qué tan borroso se ve el fondo a 1k dentro del visor. Espero que bastante.
 - Cuánta resolución de entorno aguanta el visor. Yo no pasaría de 2k sin cambiar la forma de pintar el fondo.
 
-Los archivos de las pruebas todavía no están en el repo.
+Las pruebas están en `pruebas/`; cómo correrlas, en su [LEEME](pruebas/LEEME.md).
 
 ## Lo que sigue en fotorrealismo
 
@@ -204,6 +213,8 @@ De la investigación sobre iluminación global en el navegador (diciembre de 202
 | 6 | Reflejos de las tarjetas por cubemap con proyección de caja | Una captura al cambiar de muro |
 
 Para los pasos 2 y 3 hace falta un piso, y la escena todavía no lo tiene.
+
+Pendiente por gusto, para después: que la esfera cromada refleje también las tarjetas. Sería un reflejo horneado, tomado una vez desde la esfera y vuelto a tomar solo cuando algo cambie.
 
 Ideas propias, sin posproceso y todavía sin hacer: el velo de deslumbramiento alrededor del sol (se puede hornear en el propio HDR) y un piso real a partir del entorno.
 
@@ -249,6 +260,6 @@ Es una propuesta; se ajusta sobre la marcha.
 2. Importar una imagen desde Descargas y verla en una tarjeta.
 3. Guardar y respaldar.
 4. Varias tarjetas en un muro; moverlas con el control.
-5. Varios muros con etiqueta, y salto entre muros. Para moverse, teletransporte: suele ser lo que menos marea.
+5. Varios muros con etiqueta, y salto entre muros. Para moverse bastan los saltos con la palanca; el teletransporte quedó descartado por ahora.
 6. Paneles de texto y de enlace.
 7. La pantalla de la computadora como panel.

@@ -2,9 +2,9 @@
 
 Nombre clave (con i latina). App WebXR para llevar el registro visual de proyectos dentro de un visor Meta Quest. Corre en el navegador del visor; no se instala nada.
 
-**Estado: 0.2.2.** Página de prueba de un "ojo" para el entorno HDR: exposición, iris y enfoque que se adaptan a donde miras, sin posproceso. Ya entra a VR en el visor. Esta versión agrega el giro con la palanca, un plano negro para probar la exposición, voltear cualquier tarjeta y telemetría de cuadros.
+**Estado: 0.2.3.** Página de prueba de un "ojo" para el entorno HDR: exposición, iris y enfoque que se adaptan a donde miras, sin posproceso. Ya corre en VR en el visor. Esta versión agrega los saltos hacia adelante y hacia atrás con la palanca, y le difumina la orilla al plano negro.
 
-> **Ya entra a VR.** La 0.2.1, servida por Netlify con HTTPS, entró a VR en el visor el 12 de diciembre de 2026, según tu prueba. Lo nuevo de la 0.2.2 todavía no se ha visto en un visor: aquí solo corrió contra un three.js simulado y un visor falso. El detalle está en [Qué está probado](#qué-está-probado).
+> **La 0.2.2 ya corrió en el visor** (Quest 3, 12 de diciembre de 2026), según tu prueba: se voltea la tarjeta que miras, el plano negro abre la exposición y va estable a 72 cuadros por segundo. Lo nuevo de la 0.2.3 todavía no se ha visto en un visor. El detalle está en [Qué está probado](#qué-está-probado).
 
 ## Publicar
 
@@ -12,6 +12,11 @@ Nombre clave (con i latina). App WebXR para llevar el registro visual de proyect
 - Un sitio de Netlify publica esa rama desde la raíz del repo, así que la página queda en `…/gravimind/`. Por defecto, Netlify publica solo cada cambio que llega a esa rama.
 - **Hay que abrirla desde su dirección HTTPS.** Con el `index.html` abierto directo en el navegador del visor, la 0.2 no entró a VR ni a passthrough: `NotSupportedError: The specified session configuration is not supported`. Servida por Netlify, la 0.2.1 sí entró. Ese error es el rechazo genérico del navegador y no dice el motivo; por qué rechaza el archivo suelto, no lo sé.
 - Al abrirse, la página baja dos cosas de internet: three.js r170 (del CDN jsDelivr, versión fija) y el entorno HDR. Pendiente: guardar copia de ambos en el repo.
+
+## Lo nuevo en la 0.2.3
+
+- **Saltos con la palanca.** Empujarla hacia adelante te avanza medio metro hacia donde mira tu cabeza; hacia atrás, te regresa. Es un salto por empujón, con la misma viñeta del giro. Si la empujas en diagonal manda el eje más empujado: o giras o avanzas. No cambias de altura y nada te detiene: puedes atravesar las tarjetas.
+- **Orilla del plano negro.** Salía dentada. Ahora se difumina a lo ancho de unos tres píxeles del entorno.
 
 ## Lo nuevo en la 0.2.2
 
@@ -47,14 +52,15 @@ Desde la vista previa (iPhone o computadora):
 Con el visor puesto:
 
 5. Entra en VR. La tarjeta de en medio aparece frente a ti y dice CARA A. Con el gatillo gira la tarjeta que estés mirando: la CARA B debe leerse al derecho y su flecha apuntar a tu derecha.
-6. Empuja a un lado la palanca de un control: la vista gira 30° hacia ese lado y la orilla se oscurece un instante. Con seis empujones das media vuelta. Fíjate si lo que refleja la esfera cromada es lo que ahora tienes detrás.
-7. Busca el plano negro: está alto, del lado contrario a lo más brillante. Al mirarlo la exposición se abre; al volver a lo brillante, se cierra.
-8. Mira el letrero: cuadros por segundo, el peor cuadro y los perdidos en el último segundo.
-9. Al voltear, todo se cierra y se abre junto: fondo, esferas y tarjetas. El reflejo de la esfera cromada brilla igual que el fondo.
-10. El aro magenta rodea la zona más brillante del entorno. Si cae en otro lado, la medición apunta mal.
-11. El foco sigue a tu cabeza, no a tus ojos. Fíjate si el desenfoque estorba cuando miras de reojo.
-12. Fíjate hasta qué renglón numerado lees sin acercarte.
-13. Sal con el botón Meta y entra con passthrough: debes ver tu cuarto alrededor de las tarjetas.
+6. Empuja a un lado la palanca de un control: la vista gira 30° hacia ese lado y la orilla se oscurece un instante. Con seis empujones das media vuelta.
+7. Empújala hacia adelante o hacia atrás: avanzas o retrocedes medio metro por empujón. Acércate a la esfera cromada, mira qué refleja y luego da media vuelta: debe ser lo que tenías a la espalda.
+8. Busca el plano negro: está alto, del lado contrario a lo más brillante. Al mirarlo la exposición se abre; al volver a lo brillante, se cierra.
+9. Mira el letrero: cuadros por segundo, el peor cuadro y los perdidos en el último segundo.
+10. Al voltear, todo se cierra y se abre junto: fondo, esferas y tarjetas. El reflejo de la esfera cromada brilla igual que el fondo.
+11. El aro magenta rodea la zona más brillante del entorno. Si cae en otro lado, la medición apunta mal.
+12. El foco sigue a tu cabeza, no a tus ojos. Fíjate si el desenfoque estorba cuando miras de reojo.
+13. Fíjate hasta qué renglón numerado lees sin acercarte.
+14. Sal con el botón Meta y entra con passthrough: debes ver tu cuarto alrededor de las tarjetas.
 
 Si algo falla, el motivo queda en el **Registro**, al final de la página. La **Revisión automática** dice si el enfoque quedó activo.
 
@@ -70,7 +76,7 @@ Si algo falla, el motivo queda en el **Registro**, al final de la página. La **
 | Plano negro, pintado en el entorno | Algo muy oscuro que mirar, para ver abrirse la exposición. Se quita con `?plano=0`. |
 | Viñeta | Oscurece la orilla de la vista un instante al girar. Se quita con `?vineta=0`. |
 | Aro magenta | Señala la celda más brillante según la medición. Se quita con `?marca=0`. |
-| Entorno | `venice_sunset_1k.hdr`, de los ejemplos de three.js. Hasta donde sé viene de Poly Haven, con licencia CC0. |
+| Entorno | `venice_sunset_1k.hdr`, de los ejemplos de three.js: un muelle de Venecia al atardecer, con el sol bajo sobre la laguna. Hasta donde sé viene de Poly Haven, con licencia CC0. |
 
 Todavía no se dibujan los controles ni las manos: dentro de VR no los vas a ver.
 
@@ -130,22 +136,34 @@ Se cambian desde la dirección, sin tocar el código: `…/index.html?apertura=5
 | `marca` | `1` | Muestra el aro de calibración. |
 | `escala` | `1` | Resolución dentro del visor. De `1.2` a `1.5` se ve más nítido y pesa más. |
 | `giro` | `30` | Grados que gira la vista con cada empujón de la palanca. `0` lo apaga. |
+| `paso` | `0.5` | Metros que avanzas o retrocedes con cada empujón hacia adelante o hacia atrás. `0` los apaga. |
 | `vineta` | `0.35` | Segundos que dura la viñeta tras cada giro. `0` la quita. |
 | `plano` | `0.11` | Fracción de todo el entorno que cubre el plano negro. `0` lo quita. |
 | `planoel` | `65` | Altura del centro del plano, en grados. `90` es el cenit. |
 
 ## Qué está probado
 
-**Probado aquí, sin visor y sin three.js de verdad:**
+**Probado aquí con three.js de verdad** (r170 y el `venice_sunset_1k.hdr` auténtico, leídos de su repo en GitHub), en la vista previa en 2D y sin visor:
 
-- Las cuentas de medición, exposición, enfoque, pupila, colocación, giro de la vista y plano negro: 52 pruebas en Node. Incluye que el círculo de confusión coincida con la fórmula clásica de lente delgada, que el giro no desplace la cabeza y que el plano cubra la fracción pedida.
+- La página arranca sin errores ni avisos, y el enfoque queda activo: el sombreador compila con los `#include` de three.js.
+- La esfera cromada refleja el mismo entorno que se ve de fondo, plano negro incluido. Vista de cerca muestra el atardecer y el edificio amarillo que quedan detrás de la cámara.
+- Mirando de lleno el plano negro, la exposición sube a su tope de +4 pasos: va en +2.2 al segundo, +3.0 a los 2 s y +3.7 a los 4 s. Mirando el sol baja a −1.8.
+- La viñeta, forzada a tope, deja limpio el centro y negra la orilla.
+- Un toque voltea la tarjeta y la CARA B se lee al derecho.
+
+**Probado aquí con un three.js simulado y un visor falso:**
+
+- Las cuentas de medición, exposición, enfoque, pupila, colocación, giro, saltos y plano negro: 58 pruebas en Node. Incluye que el círculo de confusión coincida con la fórmula clásica de lente delgada, que el giro no desplace la cabeza, que el salto mida lo pedido y que el plano cubra la fracción pedida.
 - El sombreador de desenfoque, en WebGL2 real dentro de Chromium pero fuera de three.js: 15 comprobaciones. Compila y enlaza. Enfocada, la tarjeta sale idéntica a su textura. Desenfocada, conserva el brillo medio, el borde se abre centrado en la orilla y el desenfoque sale parejo en las tres direcciones medidas.
-- El flujo de la página con un three.js simulado y un visor falso: 115 comprobaciones. Cubre el foco al mirar cada tarjeta y al cielo, el iris, el respaldo si el sombreador no compila, `?foco=0`, la oferta de sesión al navegador, la página incrustada con la sesión rechazada, y todo lo de la 0.1. De lo nuevo: el giro con la palanca (un salto por empujón, hacia el lado correcto, sin mover la cabeza ni las tarjetas), la viñeta, el plano pintado en el entorno, voltear cada tarjeta por separado y la telemetría.
+- El flujo de la página con un three.js simulado y un visor falso: 122 comprobaciones. Cubre el foco al mirar cada tarjeta y al cielo, el iris, el respaldo si el sombreador no compila, `?foco=0`, la oferta de sesión al navegador, la página incrustada con la sesión rechazada, y todo lo de la 0.1. De lo nuevo: el giro y los saltos con la palanca (uno por empujón, hacia el lado correcto, sin mover las tarjetas), la viñeta, el plano pintado en el entorno, voltear cada tarjeta por separado y la telemetría.
 - Las tres tarjetas dibujadas con las matrices y los uniformes que calcula la página, revisadas a ojo.
 
 **Visto por ti:**
 
 - La 0.2.1 entra a VR abierta desde Netlify, con HTTPS (12 de diciembre de 2026).
+- Con la 0.2.2 en el visor: el gatillo voltea la tarjeta que estás mirando, y va estable a 72 cuadros por segundo.
+- El plano negro sí abre la exposición, pero muy lento. Mirando zonas menos oscuras el cambio se nota más y mejor que mirando de lleno el plano.
+- La esfera cromada te sigue pareciendo que refleja otro HDR. Aquí, con three.js de verdad, refleja el mismo; falta que la compares de cerca en el visor.
 - El desenfoque funciona dentro del visor, con three.js de verdad. El foco sigue a la cabeza y no a los ojos, y aun así convence: uno voltea la cabeza hacia lo que mira.
 - La exposición sí cambia, pero se nota poco: ese entorno tiene poco contraste. De ahí salió el plano negro.
 - La letra de 10 cm, a 2 m, se lee perfecta dentro del visor. En el iPhone habías quedado entre 8 y 10.
@@ -155,17 +173,17 @@ Se cambian desde la dirección, sin tocar el código: `…/index.html?apertura=5
 
 **Sin probar:**
 
-- Todo lo nuevo de la 0.2.2 dentro de un visor: el giro con la palanca, la viñeta, el plano negro, voltear las tarjetas de los lados y la telemetría.
-- La unión de lo nuevo con three.js de verdad: el espacio de referencia girado y la viñeta colgada de la cámara. El entorno donde se armó no puede bajar three.js.
+- Los saltos de la 0.2.3 dentro de un visor. De la 0.2.2 no tengo tu reporte del giro ni de la viñeta.
+- El espacio de referencia movido (giro y saltos) con three.js de verdad: sin visor no hay cómo. Sí revisé en el código de three.js r170 que esas funciones existen y que el espacio se repone al abrir otra sesión.
 - Entrar por el botón de VR de la barra de direcciones con la página servida por HTTPS.
 - Passthrough desde la dirección HTTPS.
-- El rendimiento. Cada tarjeta desenfocada hace trece lecturas de textura por pixel; el letrero ya dirá cuántos cuadros salen.
+- El rendimiento con más carga. Con tres tarjetas va a 72 cuadros por segundo; cada tarjeta desenfocada hace trece lecturas de textura por pixel, así que con muchas habrá que medir.
 - Girar la tarjeta con un pellizco, sin controles. Sin controles tampoco hay giro de la vista.
 
 **Cosas que no sé:**
 
 - Por qué el navegador del visor rechaza la sesión cuando la página se abre como archivo suelto.
-- Qué fue lo que viste cuando la esfera cromada «reflejaba otro entorno», con un sol que no hallabas alrededor. Mi sospecha: una esfera así refleja en su centro lo que tienes detrás, y no podías voltear. Con el giro se puede comprobar. No he visto ese entorno: donde se armó esto no se puede bajar.
+- Por qué en el visor la esfera cromada te parece reflejar otro HDR. Mi lectura, sin confirmar: refleja en su centro lo que tienes a la espalda, y en este entorno un lado es laguna con sol y el otro son edificios, así que parecen dos lugares distintos.
 - Si alguien más tiene un desenfoque así en el Quest. No lo investigué: la investigación fue sobre iluminación global.
 - Qué tan borroso se ve el fondo a 1k dentro del visor. Espero que bastante.
 - Cuánta resolución de entorno aguanta el visor. Yo no pasaría de 2k sin cambiar la forma de pintar el fondo.

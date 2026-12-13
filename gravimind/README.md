@@ -1,0 +1,210 @@
+# Gravimind
+
+Nombre clave (con i latina). App WebXR para llevar el registro visual de proyectos dentro de un visor Meta Quest. Corre en el navegador del visor; no se instala nada.
+
+**Estado: 0.2.1.** Página de prueba de un "ojo" para el entorno HDR: exposición, iris y enfoque que se adaptan a donde miras, sin posproceso. Sigue todo lo de la 0.1: modo inmersivo (VR y passthrough), tarjetas de dos caras y entorno HDR.
+
+> **El modo inmersivo todavía no entra.** La 0.2 se abrió en 2D en el navegador del visor, pero VR y passthrough salieron rechazados y la causa no está confirmada. La 0.1 sí funcionó en un iPhone (vista 2D), según tu prueba. El detalle está en [Qué está probado](#qué-está-probado).
+
+## Publicar
+
+- Vive en la rama `gravimind` del repo, en la carpeta `gravimind/`. Es un sitio estático: sin build y sin instalar nada.
+- WebXR exige HTTPS. Netlify lo da.
+- **Falta probarla desde una dirección HTTPS.** La 0.2 se abrió directo en el navegador del visor, con el `index.html` llevado fuera del chat, y no entró a VR ni a passthrough: `NotSupportedError: The specified session configuration is not supported`. Ese error es el rechazo genérico del navegador y no dice el motivo. La causa no está confirmada; lo primero por descartar es que haya sido por abrirla como archivo y no desde una dirección web.
+- Al abrirse, la página baja dos cosas de internet: three.js r170 (del CDN jsDelivr, versión fija) y el entorno HDR. Pendiente: guardar copia de ambos en el repo.
+
+## Lo nuevo en la 0.2.1
+
+- **Botón de VR del navegador.** La página le ofrece la sesión al navegador (`navigator.xr.offerSession`), que, hasta donde sé, es lo que hace A-Frame en el proyecto Reina XR. Con eso el navegador del Quest puede poner su propio botón de VR en la barra de direcciones. Los botones de la página siguen igual.
+- **Aviso de página incrustada.** La revisión automática tiene un renglón nuevo, «Dirección propia». Si la página está dentro de otra, lo dice ahí y bajo los botones.
+- **Rechazos con explicación.** Cuando el navegador rechaza la sesión, lo de hasta arriba del registro dice qué hacer.
+
+## Lo nuevo en la 0.2
+
+- **Autoenfoque.** El foco se va a lo que tienes al centro de la mirada y tarda un instante en llegar, como un ojo.
+- **Desenfoque sin posproceso.** Cada tarjeta se desenfoca según su distancia al plano de foco, con todo y sus bordes. El fondo también, cuando hace falta.
+- **Iris.** La pupila es la misma de la exposición: con mucha luz se cierra y todo sale más nítido; con poca, se abre y el desenfoque crece.
+- **Tres tarjetas a distintas distancias** (0.9 m, 2 m y 9 m) para ver el foco ir y venir.
+- Con `?foco=0` las tarjetas se dibujan como en la 0.1. Si el sombreador no compila en algún equipo, la página lo dice y hace lo mismo sola.
+
+## Qué probar
+
+Desde la vista previa (iPhone o computadora):
+
+1. Mira la tarjeta de en medio: debe verse nítida, y las de los lados, borrosas.
+2. Arrastra hasta la tarjeta de CERCA (izquierda) y luego hasta la de LEJOS (derecha). El foco tarda un instante en llegar.
+3. Mira al cielo: las tres tarjetas se desenfocan.
+4. Con una tarjeta desenfocada a la vista, gira hacia lo brillante y hacia lo oscuro. Con luz el iris se cierra y el desenfoque baja; con poca luz, sube. El letrero muestra foco e iris.
+
+Con el visor puesto:
+
+5. Entra en VR. La tarjeta de en medio aparece frente a ti y dice CARA A. Con el gatillo gira: la CARA B debe leerse al derecho y su flecha apuntar a tu derecha.
+6. Al voltear, todo se cierra y se abre junto: fondo, esferas y tarjetas. El reflejo de la esfera cromada brilla igual que el fondo.
+7. El aro magenta rodea la zona más brillante del entorno. Si cae en otro lado, la medición apunta mal.
+8. El foco sigue a tu cabeza, no a tus ojos. Fíjate si el desenfoque estorba cuando miras de reojo.
+9. Fíjate hasta qué renglón numerado lees sin acercarte.
+10. Sal con el botón Meta y entra con passthrough: debes ver tu cuarto alrededor de las tarjetas.
+
+Si algo falla, el motivo queda en el **Registro**, al final de la página. La **Revisión automática** dice si el enfoque quedó activo.
+
+## Qué hay en la escena
+
+| Cosa | Para qué |
+| --- | --- |
+| Tarjeta de en medio, 1.6 × 1 m a 2 m | La imagen de dos caras. Dos planos espalda con espalda, así que desde atrás no sale en espejo. |
+| Tarjeta de CERCA, 0.28 × 0.175 m a 0.9 m | Para ver el foco. Mide a la vista lo mismo que la de lejos. |
+| Tarjeta de LEJOS, 2.8 × 1.75 m a 9 m | Lo mismo, diez veces más lejos y diez veces más grande. |
+| Esfera cromada y esfera gris | Geometría iluminada solo por el entorno (IBL). La cromada es la prueba de que fondo y geometría comparten exposición. |
+| Letrero bajo la tarjeta | Exposición en pasos, distancia de foco y diámetro del iris. Es un instrumento: no pasa por la exposición ni por el desenfoque. |
+| Aro magenta | Señala la celda más brillante según la medición. Se quita con `?marca=0`. |
+| Entorno | `venice_sunset_1k.hdr`, de los ejemplos de three.js. Hasta donde sé viene de Poly Haven, con licencia CC0. |
+
+Todavía no se dibujan los controles ni las manos: dentro de VR no los vas a ver.
+
+## Cómo funciona la exposición
+
+1. Al cargar, el entorno HDR se resume en una rejilla de 64 × 32 luminancias, cada una con su dirección.
+2. En cada cuadro se saca el promedio logarítmico de luminancia dentro de un cono alrededor de tu mirada, con más peso al centro.
+3. Exposición objetivo = `clave / luminancia medida`, con topes al cerrar y al abrir.
+4. La exposición persigue al objetivo: rápido al cerrar, lento al abrir.
+5. El resultado va a **un solo número** del renderer (`toneMappingExposure`). three.js lo aplica igual al fondo y a toda la geometría.
+
+Dos condiciones mantienen parejos al fondo y a la geometría: el fondo es un HDR lineal, y ningún material del mundo se sale de la curva de tonos. Solo el letrero y el aro quedan fuera, a propósito.
+
+## Cómo funciona el enfoque
+
+Todo se lleva en dioptrías (1 / metros).
+
+1. **A dónde miras.** Sale un rayo del centro de la mirada contra las tarjetas, el letrero y las esferas. Si no toca nada, salen ocho más a 3.5° alrededor, y si tampoco, ocho a 8°. Lo que toque fija la distancia de foco; si nada, el foco se va al infinito.
+2. **El foco llega suave.** Persigue a su objetivo con una constante de tiempo (`tfoco`).
+3. **El iris.** Pupila = `apertura × 2^(pasos de exposición / 2)`, entre la mitad y el doble. Un paso de luz es raíz de 2 en diámetro.
+4. **Cuánto se desenfoca cada cosa.** Diámetro angular del círculo de confusión = `pupila × |dioptrías de foco − 1 / distancia|`. Es la lente delgada, vista desde la lente.
+5. **Las tarjetas.** El sombreador de cada tarjeta lee su propia textura con doce tomas en dos anillos, cada una en el nivel de mipmap que cubre su parte del disco. El plano crece lo justo para que el borde también se difumine y se mezcle con lo de atrás. Pasa antes de la curva de tonos, así que comparte la exposición.
+6. **El fondo.** Usa los niveles borrosos que three.js ya calculó para el entorno (`backgroundBlurriness`). Solo entra cuando el desenfoque pedido supera la resolución del propio entorno; con el de 1k y la pupila media, eso pasa al enfocar a menos de 1.3 m.
+
+**Por qué sin posproceso.** El desenfoque clásico es un pase de pantalla completa. La documentación de Meta sobre foveación en WebXR, que citó la investigación, dice que al cambiar de destino de render a medio cuadro dejan de funcionar la foveación y el MSAA. Hecho dentro del material, el desenfoque no cambia de destino de render.
+
+**Límites, todos conocidos:**
+
+- Solo se desenfocan las tarjetas y el fondo. Las esferas no: son geometría, y eso sí pediría posproceso.
+- El foco sigue a tu cabeza, no a tus ojos. Hasta donde sé, el visor no le da a una página web hacia dónde miran los ojos. En la vista previa no importa; en el visor hay que ver si estorba.
+- Es un disco suave, sin la forma del diafragma ni destellos en las altas luces.
+- Sale alrededor de 12 % más ancho que el disco ideal, según lo medido.
+- Dos tarjetas desenfocadas que se crucen pueden mezclarse en el orden equivocado: se ordenan por la distancia a su centro.
+
+## Ajustes
+
+Se cambian desde la dirección, sin tocar el código: `…/index.html?apertura=50&tono=aces`
+
+| Ajuste | Valor inicial | Qué hace |
+| --- | --- | --- |
+| `foco` | `1` | `1` enfoque con desenfoque; `0` todo nítido, como en la 0.1. |
+| `apertura` | `25` | Diámetro de la pupila con la exposición media, en mm. 25 es como un 50 mm a f/2; un ojo real anda en 4. |
+| `iris` | `1` | Cuánto sigue la pupila a la exposición. `0` la deja fija. |
+| `tfoco` | `0.35` | Segundos que tarda el foco en llegar. |
+| `hdr` | `venice_sunset_1k` | Entorno. Un nombre de los ejemplos de three.js, o la ruta o URL de un `.hdr` tuyo. |
+| `tono` | `neutral` | Curva de tonos: `neutral`, `aces`, `agx`, `reinhard`, `cineon`, `lineal`. |
+| `auto` | `1` | `1` exposición automática, `0` fija. |
+| `clave` | `0.18` | Gris medio al que se lleva la luminancia medida. |
+| `comp` | `0` | Compensación de exposición, en pasos. |
+| `fuerza` | `1` | Cuánto se adapta la exposición: `0` nada, `1` todo. |
+| `evmin` / `evmax` | `-6` / `4` | Topes al cerrar y al abrir, en pasos respecto a la exposición media. |
+| `tclaro` / `toscuro` | `0.4` / `1.6` | Segundos para adaptarse hacia lo brillante y hacia lo oscuro. |
+| `campo` | `55` | Medio ángulo del cono de medición, en grados. |
+| `centro` | `1.5` | Peso del centro de la mirada. `0` es parejo. |
+| `blanco` | `0.75` | Nivel del blanco de las tarjetas con la exposición media. |
+| `marca` | `1` | Muestra el aro de calibración. |
+| `escala` | `1` | Resolución dentro del visor. De `1.2` a `1.5` se ve más nítido y pesa más. |
+
+## Qué está probado
+
+**Probado aquí, sin visor y sin three.js de verdad:**
+
+- Las cuentas de medición, exposición, enfoque, pupila y colocación: 40 pruebas en Node. Incluye que el círculo de confusión coincida con la fórmula clásica de lente delgada.
+- El sombreador de desenfoque, en WebGL2 real dentro de Chromium pero fuera de three.js: 15 comprobaciones. Compila y enlaza. Enfocada, la tarjeta sale idéntica a su textura. Desenfocada, conserva el brillo medio, el borde se abre centrado en la orilla y el desenfoque sale parejo en las tres direcciones medidas.
+- El flujo de la página con un three.js simulado y un visor falso: 89 comprobaciones. Cubre el foco al mirar cada tarjeta y al cielo, el iris, el respaldo si el sombreador no compila, `?foco=0`, la oferta de sesión al navegador, la página incrustada con la sesión rechazada, y todo lo de la 0.1.
+- Las tres tarjetas dibujadas con las matrices y los uniformes que calcula la página, revisadas a ojo.
+
+**Visto por ti:**
+
+- La 0.2 se abrió directo en el navegador del visor, con el `index.html` llevado fuera del chat, y se pudo recorrer en 2D. Falta tu reporte del desenfoque.
+- Así abierta no entró a VR ni a passthrough: el navegador rechazó la sesión con `NotSupportedError`.
+
+**Sin probar:**
+
+- Entrar a VR con la página abierta desde una dirección HTTPS. Es lo que falta para saber si el modo inmersivo funciona.
+- Que el navegador del Quest muestre su botón de VR con la oferta de sesión.
+- La unión del sombreador con three.js de verdad: los dos `#include` de la curva de tonos y el fondo borroso. El entorno donde se armó no puede bajar three.js. En tu prueba en el visor falta ver qué dice el renglón de enfoque de la Revisión automática.
+- Todo lo que pasa dentro de un visor, incluido si el desenfoque incomoda.
+- El rendimiento. Cada tarjeta desenfocada hace trece lecturas de textura por pixel.
+- Girar la tarjeta con un pellizco, sin controles.
+
+**Cosas que no sé:**
+
+- Qué tan borroso se ve el fondo a 1k dentro del visor. Espero que bastante.
+- Cuánta resolución de entorno aguanta el visor. Yo no pasaría de 2k sin cambiar la forma de pintar el fondo.
+
+Los archivos de las pruebas todavía no están en el repo.
+
+## Lo que sigue en fotorrealismo
+
+De la investigación sobre iluminación global en el navegador (diciembre de 2026). La ruta que propone, en pasos con interruptor:
+
+| Paso | Qué agrega | Costo esperado en el visor |
+| --- | --- | --- |
+| 1 | Subir three.js de r170 a r180 y luego a r187 | Casi nada. Cambia el aspecto de lo iluminado por el entorno: hay que recalibrar. |
+| 2 | Sol sacado del HDR, como luz direccional con sombra | Un pase de sombra |
+| 3 | Sombra de contacto horneada bajo tarjetas y esferas | Casi nada |
+| 4 | Cada tarjeta como luz de área con el color promedio de su imagen | Medio |
+| 5 | Rejilla de sondas horneada | Bajo |
+| 6 | Reflejos de las tarjetas por cubemap con proyección de caja | Una captura al cambiar de muro |
+
+Para los pasos 2 y 3 hace falta un piso, y la escena todavía no lo tiene.
+
+Ideas propias, sin posproceso y todavía sin hacer: el velo de deslumbramiento alrededor del sol (se puede hornear en el propio HDR) y un piso real a partir del entorno.
+
+## Referencias
+
+- **PanoPan HDR** (2001), del laboratorio de Paul Debevec en USC ICT: visor de panoramas HDR con autoexposición simulada. [Página del proyecto](https://vgl.ict.usc.edu/Research/hdrtm)
+- **rthdribl** (2003), de Masaki Kawase: demo para DirectX 9 con HDR, luz basada en imagen, autoexposición, destellos y desenfoque con forma de iris. [Reseña en flipcode](https://flipcode.com/archives/04-15-2003.shtml) · [reseña en Warp2Search](https://www.warp2search.net/story/real-time-high-dynamic-range-image-based-lighting-v12-dx9-demo/)
+- Medir el promedio logarítmico y llevarlo a un valor clave es la receta de Reinhard (2002). Un [informe de curso de 2007](https://faculty.digipen.edu/~gherron/references/References/HDR/RealtimeHDRImageBasedLighting.pdf) la describe aplicada a un visor HDR.
+- Foveación y MSAA al cambiar de destino de render: [documentación de Meta sobre foveación en WebXR](https://developers.meta.com/vr/documentation/web/webxr-ffr/). No la leí directo; la tomo de la investigación.
+
+De rthdribl ya están el HDR, la luz basada en imagen, la autoexposición, el Fresnel, el antialias y, desde la 0.2, un desenfoque. Faltan los destellos, el motion blur y la aberración cromática.
+
+## Alcance de la versión 1
+
+Acordado:
+
+- Un mundo con un muro por proyecto, tantos como aguante. Todos a la vista y se puede saltar de uno a otro.
+- Cada muro lleva nombre y fecha límite. Si se puede, la etiqueta se adapta a la distancia; si no, basta con que se distinga a unos 50 m aunque no se lea.
+- Las imágenes se ven por los dos lados y se leen al derecho desde atrás.
+- Los paneles aceptan imágenes, texto y enlaces.
+- Se guarda en el visor: almacenamiento del navegador, más un botón de respaldo que cae en Descargas. Se intenta primero con una carpeta real.
+- Como opción, la pantalla de la computadora como un panel más.
+- Se itera en pasos chicos. El repo vive en GitHub y Netlify lo publica.
+
+Fuera de la versión 1:
+
+- Asistente dentro de la app. Iría por la API, que se paga aparte.
+- Segundo cerebro al estilo de Noda u Obsidian.
+- Entornos inmersivos a partir de imágenes equirrectangulares de 180° o 360°.
+
+## Límites
+
+- Una página WebXR no puede mostrar una página web viva dentro de la escena inmersiva, hasta donde sé. Un enlace será un panel con vista previa que abre el navegador.
+- Guardar en una carpeta real del visor depende de una función del navegador que no he confirmado en el del Quest.
+- El almacenamiento del navegador se borra si limpias sus datos. Por eso el respaldo.
+- La pantalla de la computadora se puede traer con WebRTC, pero hace falta un servicio de señalización para conectar los dos navegadores, y está por definir. Tampoco se sabe qué tan nítido se leerá el texto ni cuánto retraso habrá.
+
+## Ruta propuesta de la app
+
+Es una propuesta; se ajusta sobre la marcha.
+
+1. **Hecho, falta verlo en el visor:** modo inmersivo, imagen de dos caras, entorno HDR, exposición adaptativa y enfoque.
+2. Importar una imagen desde Descargas y verla en una tarjeta.
+3. Guardar y respaldar.
+4. Varias tarjetas en un muro; moverlas con el control.
+5. Varios muros con etiqueta, y salto entre muros.
+6. Paneles de texto y de enlace.
+7. La pantalla de la computadora como panel.
